@@ -116,6 +116,7 @@
     wheelSensitivity: 0.3,
   });
 
+  window.addEventListener('hv-theme', () => cy.style().selector('node').style('color', getComputedStyle(document.body).color).update());
   const laidOut = new Promise((r) => cy.one('layoutstop', r));
   async function focusRing(n) {
     await laidOut;

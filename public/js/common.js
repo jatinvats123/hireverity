@@ -1,4 +1,6 @@
 // Shared front-end helpers for every HireVerity page
+// Apply the visitor's saved light/dark choice before the page is drawn (no saved choice = follow the device).
+(() => { try { const t = localStorage.getItem('hv-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* storage blocked */ } })();
 const HV = (() => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const qs = (k) => new URLSearchParams(location.search).get(k);
@@ -125,16 +127,31 @@ const HV = (() => {
       ? `<a class="btn ghost sm hide-sm" href="${user.role === 'admin' ? '/admin' : '/dashboard'}">${user.role === 'admin' ? 'Admin' : 'Dashboard'}</a>
          <button class="btn soft sm" id="logoutBtn">Log out</button>`
       : `<a class="btn ghost sm" href="/login">Log in</a><a class="btn sm hide-sm" href="/register">Join free</a>`;
+    const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+    const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>';
+    const toggle = `<button class="theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode" title="Switch light / dark"><span class="tt-track"><span class="tt-knob"><span class="tt-sun">${SUN}</span><span class="tt-moon">${MOON}</span></span></span></button>`;
     const header = document.createElement('header');
     header.className = 'site-header';
     header.innerHTML = `<div class="container nav">
       ${logo}
       <nav class="nav-links" id="navLinks">${links.map(([k, h, t]) => `<a href="${h}" class="${k === active ? 'active' : ''}">${t}</a>`).join('')}
         ${user ? `<a href="${user.role === 'admin' ? '/admin' : '/dashboard'}">${user.role === 'admin' ? 'Admin' : 'My dashboard'}</a>` : ''}</nav>
-      <div class="nav-right">${right}</div>
+      <div class="nav-right">${toggle}${right}</div>
       <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button></div>`;
     document.body.prepend(header);
     $('#menuBtn').onclick = () => $('#navLinks').classList.toggle('open');
+    const sysDark = matchMedia('(prefers-color-scheme: dark)');
+    const isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark';
+    const syncToggle = () => $('#themeToggle').setAttribute('aria-checked', String(isDark()));
+    syncToggle();
+    sysDark.addEventListener?.('change', syncToggle);
+    $('#themeToggle').onclick = () => {
+      const next = isDark() ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('hv-theme', next); } catch { /* storage blocked: still switches for this page */ }
+      syncToggle();
+      window.dispatchEvent(new CustomEvent('hv-theme', { detail: next }));
+    };
     $('#logoutBtn')?.addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; });
 
     const footer = document.createElement('footer');
