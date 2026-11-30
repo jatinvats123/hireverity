@@ -15,7 +15,7 @@
   </div>
 </section>
 <div class="container">
-  <div class="row between" style="margin:10px 0"><b id="count"></b><a class="btn" href="#report">Report a scam</a></div>
+  <div class="row between" style="margin:10px 0"><b id="count"></b><div class="row"><a class="btn ghost" href="/transparency">Moderation transparency report</a><a class="btn" href="#report">Report a scam</a></div></div>
   <div class="grid-2" id="results"></div>
 
   <div class="grid-2" style="margin-top:40px;align-items:start">
@@ -41,6 +41,9 @@
         <div id="evList"></div><button type="button" class="btn ghost sm" id="addEv">+ Add evidence file</button>
         <div class="hint">PNG, JPG, PDF or TXT, max 10 MB each, up to 6. Blur your own Aadhaar/PAN/bank numbers.</div></div>
       <div class="grid-2"><div class="field"><label>Your name <span class="req">*</span></label><input name="reporterName" required></div><div class="field"><label>Your email <span class="req">*</span></label><input name="reporterEmail" type="email" required></div></div>
+      <div class="field" id="codeRow"><label>Email verification code <span class="req">*</span></label>
+        <div class="row"><input type="text" name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="max-width:160px"><button type="button" class="btn ghost sm" id="sendCode">Send code to my email</button></div>
+        <div class="hint">Proves the report comes from a real, reachable person. Your email is never published.</div><div id="codeMsg"></div></div>
       <label class="check"><input type="checkbox" name="declaration" required> I declare this report is true to my knowledge and the evidence is genuine. False reports may be removed and reported.</label>
       <button class="btn" style="margin-top:14px">Submit for review</button>
       <p class="hint">Also report to <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a> or call 1930 — especially if you paid in the last 24 hours.</p>
@@ -54,14 +57,14 @@
 <script>
 (async () => {
   const { $, $$, api, esc, toast } = HV;
-  await HV.shell('blacklist');
+  const me = await HV.shell('blacklist');
   const card = (r) => `<div class="card">
     <div class="row between"><b style="font-size:16px">${esc(r.company || r.email || r.phone || r.upi)}</b>
       <span class="row" style="gap:4px">${r.status === 'disputed' ? '<span class="badge warn">Under dispute</span>' : '<span class="badge bad">Verified scam</span>'}<span class="badge mono">${r.id}</span></span></div>
     <div class="hint">${esc(r.scam_type)} · verified ${HV.date(r.verified_at)}</div>
     <div class="chips" style="margin:8px 0">${[['📧', r.email], ['🌐', r.domain], ['📞', r.phone], ['💳', r.upi], ['👤', r.person]].filter(([, v]) => v).map(([i, v]) => `<span class="badge">${i} ${esc(v)}</span>`).join('')}</div>
     <p class="muted" style="font-size:14px">${esc(r.description)}${r.description.length >= 220 ? '…' : ''}</p>
-    <div class="row between"><small>📎 ${r.evidence.length} evidence file(s) · 🔗 ${r.corroborating_reports} corroborating report(s)${r.amount_lost ? ` · ₹${r.amount_lost.toLocaleString('en-IN')} lost` : ''}</small>
+    <div class="row between"><small>📎 ${r.evidence.length} evidence file(s) · 🔗 ${r.corroborating_reports} corroborating report(s)${r.reporter_verified ? " · ✓ reporter verified" : ""}${r.amount_lost ? ` · ₹${r.amount_lost.toLocaleString('en-IN')} lost` : ''}</small>
       <button class="btn ghost sm" data-open="${r.id}">Details</button></div></div>`;
 
   async function search() {
@@ -84,14 +87,27 @@
         <details style="margin-top:14px"><summary>Are you named in this report? Dispute it</summary>
           <form id="df" style="margin-top:10px"><div class="grid-2"><div class="field"><label>Your name</label><input name="name" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div></div>
           <div class="field"><label>Statement (with proof such as registration, refunds, official contact)</label><textarea name="statement" required minlength="40"></textarea></div>
+          <div class="field"><label>Email verification code</label><div class="row"><input type="text" name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="max-width:160px"><button type="button" class="btn ghost sm" id="dSend">Send code</button></div><div id="dMsg"></div></div>
           <button class="btn">Submit dispute</button></form></details>`;
       HV.openModal('m');
+      $('#dSend').onclick = () => sendCode($('#df').email.value, '#dMsg');
       $('#df').onsubmit = async (e) => {
         e.preventDefault();
         try { await api(`/api/blacklist/${r.id}/dispute`, { body: Object.fromEntries(new FormData(e.target)) }); toast('Dispute submitted for review'); HV.closeModal('m'); search(); }
         catch (err) { toast(err.message, true); }
       };
     } catch (e) { toast(e.message, true); }
+  }
+
+  async function sendCode(email, out) {
+    try { const r = await api('/api/blacklist/otp', { body: { email } }); $(out).innerHTML = HV.otpNotice(r, email); }
+    catch (e) { toast(e.message, true); }
+  }
+  $('#sendCode').onclick = () => sendCode($('#report').reporterEmail.value, '#codeMsg');
+  // logged-in users with a verified email don't need a code
+  if (me?.email_verified) {
+    $('#report').reporterName.value = me.name; $('#report').reporterEmail.value = me.email;
+    $('#codeRow').innerHTML = `<div class="alert ok">✓ Reporting as <b>${esc(me.email)}</b> (verified account), no code needed.</div>`;
   }
 
   // evidence rows

@@ -218,10 +218,41 @@ CREATE TABLE IF NOT EXISTS grievances (
   status TEXT DEFAULT 'open',
   created_at TEXT DEFAULT (datetime('now'))
 );
+-- One-time codes for email verification, password reset and reporter verification
+CREATE TABLE IF NOT EXISTS otps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER DEFAULT 0,
+  used INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+-- Public, append-only record of moderation decisions (transparency)
+CREATE TABLE IF NOT EXISTS moderation_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_type TEXT NOT NULL,   -- blacklist_report | dispute | employer
+  subject_ref TEXT NOT NULL,    -- public id / company name
+  action TEXT NOT NULL,         -- verified | rejected | removed | upheld | dispute_rejected | ...
+  from_status TEXT,
+  to_status TEXT,
+  public_note TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_otps_email ON otps(email, purpose);
 CREATE INDEX IF NOT EXISTS idx_checks_file ON checks(file_hash);
 CREATE INDEX IF NOT EXISTS idx_offers_file ON offers(file_hash);
 CREATE INDEX IF NOT EXISTS idx_offers_email ON offers(candidate_email);
 `);
+
+// Lightweight migrations for databases created by earlier versions
+function addColumn(table, column, def) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+}
+addColumn('users', 'email_verified', 'INTEGER DEFAULT 0');
+addColumn('blacklist_reports', 'reporter_verified', 'INTEGER DEFAULT 0');
 
 // Small helpers so route code stays readable
 const all = (sql, ...p) => db.prepare(sql).all(...p);

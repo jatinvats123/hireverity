@@ -61,11 +61,12 @@ HV.$('#f').onsubmit = async (e) => {
   e.preventDefault();
   const v = (id) => HV.$('#' + id).value;
   try {
-    await HV.api('/api/auth/register', { body: {
+    const r = await HV.api('/api/auth/register', { body: {
       role, name: v('name'), phone: v('phone'), email: v('email'), password: v('password'), location: v('location'),
       consent: HV.$('#consent').checked, jobAlerts: HV.$('#jobAlerts').checked,
       companyName: v('companyName'), regType: v('regType'), regId: v('regId'), website: v('website'), companyDescription: v('companyDescription'),
     } });
+    try { sessionStorage.setItem('hv_signup_otp', JSON.stringify(r.otp || {})); } catch { /* ignore */ }
     location.href = '/dashboard';
   } catch (err) { HV.toast(err.message, true); }
 };

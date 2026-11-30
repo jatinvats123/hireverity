@@ -4,6 +4,7 @@ const express = require('express');
 const { all, get, run } = require('./db');
 const U = require('./util');
 const { atsScore } = require('./ats');
+const OTP = require('./otp');
 
 const app = express();
 app.disable('x-powered-by');
@@ -15,6 +16,23 @@ app.use((req, res, next) => {
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'same-origin',
   });
+  next();
+});
+
+// CSRF protection for every state-changing API call:
+// 1) a browser Origin header, when present, must match this host, and
+// 2) the request must carry the custom X-HV header, which cross-site forms cannot set
+//    (and cross-origin scripts cannot send without a CORS preflight we never approve).
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const origin = req.headers.origin;
+  if (origin) {
+    let ok = false;
+    try { ok = new URL(origin).host === host; } catch { ok = false; }
+    if (!ok) return res.status(403).json({ error: 'Cross-site request blocked.' });
+  }
+  if (req.headers['x-hv'] !== '1') return res.status(403).json({ error: 'Request blocked (missing CSRF header).' });
   next();
 });
 
@@ -40,11 +58,17 @@ const need = (...roles) => (req, res, next) => {
   if (roles.length && !roles.includes(req.user.role)) return res.status(403).json({ error: 'Not allowed for your account type.' });
   next();
 };
+// Logged in AND has proven ownership of their email address
+const needVerified = (...roles) => (req, res, next) => need(...roles)(req, res, () => {
+  if (!req.user.email_verified && req.user.role !== 'admin') return res.status(403).json({ error: 'Verify your email address first (Dashboard → “Verify email”).', code: 'EMAIL_UNVERIFIED' });
+  next();
+});
 const companyOf = (userId) => get('SELECT * FROM companies WHERE owner_user_id=?', userId);
 const publicUser = (u) => u && ({
   id: u.id, role: u.role, name: u.name, email: u.email, phone: u.phone, location: u.location, headline: u.headline,
   skills: u.skills, experience_years: u.experience_years, notice_period: u.notice_period, resume_text: u.resume_text,
   salary_expectation: u.salary_expectation, salary_visibility: u.salary_visibility, job_alerts: !!u.job_alerts,
+  email_verified: !!u.email_verified,
 });
 function startSession(req, res, userId) {
   const t = U.token(32);
@@ -66,7 +90,9 @@ const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const str = (v, max = 5000) => (v === undefined || v === null ? '' : String(v).trim().slice(0, max));
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
-app.post('/api/auth/register', limit('reg', 20, 3600e3), (req, res) => {
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+app.post('/api/auth/register', limit('reg', 20, 3600e3), wrap(async (req, res) => {
   const b = req.body || {};
   const role = b.role === 'employer' ? 'employer' : 'candidate';
   const name = str(b.name, 120); const email = U.normEmail(b.email); const password = String(b.password || '');
@@ -83,7 +109,39 @@ app.post('/api/auth/register', limit('reg', 20, 3600e3), (req, res) => {
       userId, str(b.companyName, 160), str(b.website, 200), U.domainOf(email), str(b.regType, 80), str(b.regId, 40).toUpperCase(), str(b.companyDescription, 2000));
   }
   startSession(req, res, userId);
-  res.json({ ok: true, role });
+  let otp = null;
+  try { otp = await OTP.issue(email, 'verify_email'); } catch (e) { otp = { error: e.message }; }
+  res.json({ ok: true, role, otp });
+}));
+
+// ---- email ownership (OTP) ----
+app.post('/api/auth/email/send', need(), limit('otp', 15, 3600e3), wrap(async (req, res) => {
+  if (req.user.email_verified) return res.json({ ok: true, already: true });
+  res.json({ ok: true, ...(await OTP.issue(req.user.email, 'verify_email')) });
+}));
+app.post('/api/auth/email/verify', need(), limit('otpv', 30, 3600e3), (req, res) => {
+  if (!OTP.consume(req.user.email, 'verify_email', req.body?.code)) return bad(res, 'Wrong or expired code.');
+  run('UPDATE users SET email_verified=1 WHERE id=?', req.user.id);
+  res.json({ ok: true });
+});
+
+// ---- password reset (OTP to the account email) ----
+app.post('/api/auth/reset/request', limit('reset', 10, 3600e3), wrap(async (req, res) => {
+  const email = U.normEmail(req.body?.email);
+  const u = get('SELECT id FROM users WHERE email=?', email);
+  // Same answer whether or not the account exists (no account enumeration) — except demo mode shows the code.
+  const r = u ? await OTP.issue(email, 'reset_password') : {};
+  res.json({ ok: true, message: 'If an account exists for this email, a reset code has been sent.', ...(r.demo_code ? { demo_code: r.demo_code, demo: true } : {}) });
+}));
+app.post('/api/auth/reset', limit('resetv', 20, 3600e3), (req, res) => {
+  const email = U.normEmail(req.body?.email);
+  const password = String(req.body?.password || '');
+  if (password.length < 8) return bad(res, 'Password must be at least 8 characters.');
+  const u = get('SELECT id FROM users WHERE email=?', email);
+  if (!u || !OTP.consume(email, 'reset_password', req.body?.code)) return bad(res, 'Wrong or expired code.');
+  run('UPDATE users SET password_hash=?, email_verified=1 WHERE id=?', U.hashPassword(password), u.id);
+  run('DELETE FROM sessions WHERE user_id=?', u.id); // log out everywhere
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/login', limit('login', 30, 900e3), (req, res) => {
@@ -155,7 +213,7 @@ app.get('/api/jobs/:id', (req, res) => {
   res.json({ job: jobRow(j), applied, similar });
 });
 
-app.post('/api/jobs', need('employer'), (req, res) => {
+app.post('/api/jobs', needVerified('employer'), (req, res) => {
   const c = companyOf(req.user.id);
   if (!c) return bad(res, 'No company profile found.');
   if (c.status === 'rejected') return bad(res, 'Your company verification was rejected. Contact support.');
@@ -292,14 +350,17 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
-require('./trust')(app, { need, bad, str, limit, companyOf, emailOk });
+app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured() }));
+
+require('./trust')(app, { need, needVerified, bad, str, limit, companyOf, emailOk, wrap });
 
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
 app.use((req, res) => res.status(404).sendFile(path.join(__dirname, '..', 'public', '404.html')));
 app.use((err, req, res, _next) => {
   console.error(err);
-  res.status(err.status || 500).json({ error: err.type === 'entity.too.large' ? 'File too large (max 10 MB).' : 'Server error' });
+  const status = err.status || 500;
+  res.status(status).json({ error: err.type === 'entity.too.large' ? 'File too large (max 10 MB).' : status < 500 ? err.message : 'Server error' });
 });
 
 if (require.main === module) {

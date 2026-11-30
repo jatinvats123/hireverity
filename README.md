@@ -12,7 +12,10 @@ npm start            # http://localhost:3000  (auto-seeds demo data on first run
 npm run seed         # wipe and re-seed demo data
 ```
 
-Environment: `PORT` (default 3000), `DATA_DIR` (default `./data`), `OFFLINE=1` to skip the live DNS (MX) and RDAP (domain-age) lookups.
+Environment variables:
+- `PORT` (default 3000), `DATA_DIR` (default `./data`), `OFFLINE=1` to skip the live DNS (MX) and RDAP (domain-age) lookups.
+- `RESEND_API_KEY` (+ optional `MAIL_FROM`) — emails OTP codes through [Resend](https://resend.com). **Without it the app runs in demo OTP mode**: codes are shown on screen (clearly labelled) so the demo works. Anyone can then "prove" any email, so set a mail key, or `DEMO_OTP=0`, before real use.
+- `ADMIN_PASSWORD` — admin login on a hosted deploy (if unset on Render, a random one is printed in the logs).
 
 ### Demo accounts (local test data, see `server/seed.js`)
 
@@ -20,7 +23,7 @@ Environment: `PORT` (default 3000), `DATA_DIR` (default `./data`), `OFFLINE=1` t
 |---|---|---|
 | Admin | admin@hireverity.test | Admin@12345 locally; on Render it is the generated `ADMIN_PASSWORD` env var |
 | Employer (verified) | hr@nimbuslabs.example | Employer@123 |
-| Employer (pending) | talent@orbitfin.example | Employer@123 |
+| Employer (pending, email not yet verified) | talent@orbitfin.example | Employer@123 |
 | Candidate (has offer `HV-DEMO-NMBS-0001`) | aarav@demo.test | Candidate@123 |
 
 ## Features
@@ -83,8 +86,17 @@ server/seed.js        demo data
 public/               pages + css/js
 ```
 
-## Not production-ready yet
-Sessions are cookie tokens without CSRF tokens (SameSite=Lax is set). There is no email delivery, no password reset, and no payments. Evidence files are stored on local disk. Employer verification is manual (no live MCA/GST API).
+## Security & accountability
+- **Email ownership (OTP):** 6-digit codes, stored hashed, valid for 10 minutes, at most 5 tries, at most 5 codes per email per hour. Required for:
+  - candidates, before they can see, accept or share offers matched to their email (stops someone signing up with another person's email to read their letter)
+  - employers, before posting jobs or being verified (free-mail domains can never be verified)
+  - blacklist reporters and disputing parties
+- **Password reset** by OTP; it logs the account out everywhere. Reset requests give the same reply whether or not the account exists.
+- **CSRF:** every state-changing API call needs the `X-HV` header and a same-origin `Origin`. Cookies are HttpOnly, SameSite=Lax, and Secure over https.
+- **Field-level tamper detection:** an uploaded or pasted letter is compared with its registry record (name, employer, designation, location, joining date, CTC) without revealing the CTC. Letters copied from a registered one with the ID removed are caught by text fingerprint.
+- **Public transparency report** (`/transparency`): live outcome stats and an append-only log of every blacklist, dispute and employer-verification decision.
+
+Still open: payments, file malware scanning, a live MCA/GST API, and persistent storage on the free hosting plan.
 
 ## Deploy on Render
 `render.yaml` is a Render Blueprint. In the Render dashboard choose **New → Blueprint**, pick this repo, and apply.

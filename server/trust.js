@@ -4,7 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const { all, get, run, db, DATA_DIR } = require('./db');
 const U = require('./util');
-const { analyze, blacklistMatches } = require('./scamEngine');
+const { analyze, blacklistMatches, FREE_MAIL } = require('./scamEngine');
+const { compareWithRegistry } = require('./tamper');
+const OTP = require('./otp');
+const modlog = (type, ref, action, from, to, note = '') => run('INSERT INTO moderation_log (subject_type,subject_ref,action,from_status,to_status,public_note) VALUES (?,?,?,?,?,?)', type, ref, action, from || null, to || null, String(note || '').slice(0, 300));
 
 const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'];
 function decodeFile(f) {
@@ -39,9 +42,9 @@ const event = (offerId, type, detail = '') => run('INSERT INTO offer_events (off
 const offerWithCo = (docId) => get(`SELECT o.*, c.name AS company_name, c.status AS company_status, c.reg_type, c.reg_id, c.email_domain, c.website
   FROM offers o JOIN companies c ON c.id=o.company_id WHERE o.doc_id=?`, String(docId || '').trim().toUpperCase());
 
-module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk }) {
+module.exports = function trust(app, { need, needVerified, bad, str, limit, companyOf, emailOk, wrap }) {
   // =================== Verity Registry ===================
-  app.post('/api/offers', need('employer'), (req, res) => {
+  app.post('/api/offers', needVerified('employer'), (req, res) => {
     const c = companyOf(req.user.id);
     if (!c || c.status !== 'verified') return bad(res, 'Only verified employers can issue registry offer letters. Complete company verification first.', 403);
     const b = req.body || {};
@@ -121,7 +124,7 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     const o = offerWithCo(req.params.docId);
     if (!o) return bad(res, 'Offer not found', 404);
     const c = req.user.role === 'employer' ? companyOf(req.user.id) : null;
-    const isOwner = (c && c.id === o.company_id) || U.normEmail(req.user.email) === o.candidate_email || req.user.role === 'admin';
+    const isOwner = (c && c.id === o.company_id) || (req.user.email_verified && U.normEmail(req.user.email) === o.candidate_email) || req.user.role === 'admin';
     if (!isOwner) return bad(res, 'Only the issuer or the candidate can open the full letter.', 403);
     res.json({
       offer: o, text: letterText(o, o.company_name),
@@ -151,15 +154,57 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
   });
 
   // Public verification by uploading the file -> SHA-256 lookup
+  // Upload a file and/or its text. Checks, in order:
+  //  1. exact SHA-256 match with a sealed final PDF
+  //  2. Registry ID printed on the document (or typed) -> field-by-field comparison with the record
+  //  3. no ID -> text fingerprint similarity to find which registered letter it imitates
   app.post('/api/verify/file', limit('verifyfile', 60, 3600e3), (req, res) => {
     const f = decodeFile(req.body?.file);
-    if (!f) return bad(res, 'Attach a file.');
-    const o = get('SELECT doc_id FROM offers WHERE file_hash=?', f.sha);
-    res.json({ sha256: f.sha, match: o ? o.doc_id : null });
+    const text = str(req.body?.text, 60000);
+    if (!f && text.length < 40) return bad(res, 'Attach the letter file or paste its full text.');
+    const out = { sha256: f?.sha || null, exact_match: null, doc_id: null, method: null, comparison: null, sealed_mismatch: false, similarity: null };
+
+    const exact = f ? get('SELECT doc_id FROM offers WHERE file_hash=?', f.sha) : null;
+    if (exact) { out.exact_match = exact.doc_id; out.doc_id = exact.doc_id; out.method = 'sealed_file'; }
+
+    if (!out.doc_id) {
+      const ids = [...new Set((text.toUpperCase().match(/\bHV-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}\b/g) || []).concat(str(req.body?.docId, 20).toUpperCase() || []))].filter(Boolean);
+      const hit = ids.map((id) => get('SELECT doc_id FROM offers WHERE doc_id=?', id)).find(Boolean);
+      if (hit) { out.doc_id = hit.doc_id; out.method = 'registry_id'; }
+      else if (ids.length) { out.claimed_ids = ids; out.method = 'unknown_id'; }
+    }
+    if (!out.doc_id && text) {
+      const fp = U.fingerprint(text);
+      let best = null;
+      for (const o of all('SELECT doc_id, fingerprint FROM offers WHERE fingerprint IS NOT NULL')) {
+        const sim = U.similarity(fp, U.parseFp(o.fingerprint));
+        if (sim >= 0.5 && (!best || sim > best.sim)) best = { doc_id: o.doc_id, sim };
+      }
+      if (best) { out.doc_id = best.doc_id; out.method = 'text_similarity'; out.similarity = Math.round(best.sim * 100); }
+    }
+
+    if (out.doc_id) {
+      const o = offerWithCo(out.doc_id);
+      out.status = o.status;
+      out.employer = o.company_name;
+      if (text && out.method !== 'sealed_file') out.comparison = compareWithRegistry(text, o);
+      if (f && o.file_hash && o.file_hash !== f.sha) out.sealed_mismatch = true;
+      run('UPDATE offers SET verify_count=verify_count+1 WHERE id=?', o.id);
+      event(o.id, 'verified', `Document check (${out.method})${out.comparison?.tampered ? ' — fields differ' : ''}`);
+    }
+    // overall verdict
+    if (out.exact_match) out.verdict = out.status === 'active' ? 'authentic' : out.status;
+    else if (out.method === 'unknown_id') out.verdict = 'forged_id';
+    else if (!out.doc_id) out.verdict = 'not_registered';
+    else if (out.comparison?.tampered) out.verdict = 'tampered';
+    else if (out.method === 'text_similarity') out.verdict = 'copy_without_id';
+    else if (out.status !== 'active') out.verdict = out.status;
+    else out.verdict = out.sealed_mismatch ? 'content_matches_file_differs' : (out.comparison ? 'content_matches' : 'id_found');
+    res.json(out);
   });
 
   // ---------- candidate side ----------
-  app.get('/api/me/offers', need('candidate'), (req, res) => {
+  app.get('/api/me/offers', needVerified('candidate'), (req, res) => {
     const offers = all(`SELECT o.*, c.name AS company_name, c.status AS company_status FROM offers o JOIN companies c ON c.id=o.company_id
       WHERE o.candidate_email=? ORDER BY o.id DESC`, U.normEmail(req.user.email));
     for (const o of offers) {
@@ -170,7 +215,7 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
   });
   const myOffer = (req, docId) => get('SELECT * FROM offers WHERE doc_id=? AND candidate_email=?', String(docId).toUpperCase(), U.normEmail(req.user.email));
 
-  app.post('/api/offers/:docId/respond', need('candidate'), (req, res) => {
+  app.post('/api/offers/:docId/respond', needVerified('candidate'), (req, res) => {
     const o = myOffer(req, req.params.docId);
     if (!o) return bad(res, 'Offer not found', 404);
     if (o.status !== 'active') return bad(res, `This letter is ${o.status}; you cannot respond to it.`);
@@ -180,7 +225,7 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     res.json({ ok: true });
   });
 
-  app.post('/api/offers/:docId/benchmark', need('candidate'), (req, res) => {
+  app.post('/api/offers/:docId/benchmark', needVerified('candidate'), (req, res) => {
     const o = myOffer(req, req.params.docId);
     if (!o) return bad(res, 'Offer not found', 404);
     run('UPDATE offers SET benchmark_optin=? WHERE id=?', req.body?.optin ? 1 : 0, o.id);
@@ -188,7 +233,7 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
   });
 
   // =================== Candidate-controlled salary sharing ===================
-  app.post('/api/offers/:docId/shares', need('candidate'), (req, res) => {
+  app.post('/api/offers/:docId/shares', needVerified('candidate'), (req, res) => {
     const o = myOffer(req, req.params.docId);
     if (!o) return bad(res, 'Offer not found', 404);
     if (o.status !== 'active') return bad(res, 'You can only share an active letter.');
@@ -203,7 +248,7 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     event(o.id, 'share_created', `${mode} share for ${recipient}`);
     res.json({ ok: true, token: t, url: `/share?t=${t}` });
   });
-  app.delete('/api/shares/:id', need('candidate'), (req, res) => {
+  app.delete('/api/shares/:id', needVerified('candidate'), (req, res) => {
     const s = get(`SELECT s.* FROM salary_shares s JOIN offers o ON o.id=s.offer_id WHERE s.id=? AND o.candidate_email=?`, Number(req.params.id), U.normEmail(req.user.email));
     if (!s) return bad(res, 'Share not found', 404);
     run('UPDATE salary_shares SET revoked=1 WHERE id=?', s.id);
@@ -289,7 +334,17 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     corroborating_reports: corroboration(r),
     description: full ? r.description : String(r.description).slice(0, 220),
     dispute_open: !!get("SELECT 1 x FROM disputes WHERE report_id=? AND status='open'", r.id),
+    reporter_verified: !!r.reporter_verified,
   });
+
+  // Email ownership for reporters / disputing parties (no account needed)
+  app.post('/api/blacklist/otp', limit('blotp', 10, 3600e3), wrap(async (req, res) => {
+    const email = U.normEmail(req.body?.email);
+    if (!emailOk(email)) return bad(res, 'Enter a valid email.');
+    res.json({ ok: true, ...(await OTP.issue(email, 'report')) });
+  }));
+  // logged-in users whose account email is verified skip the code
+  const emailProven = (req, email, code) => (req.user?.email_verified && U.normEmail(req.user.email) === email) || OTP.consume(email, 'report', code);
 
   app.get('/api/blacklist', (req, res) => {
     const q = str(req.query.q, 120);
@@ -318,12 +373,13 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     const files = (Array.isArray(b.evidence) ? b.evidence : []).slice(0, 6).map((e) => ({ ...decodeFile(e), kind: str(e.kind, 30) || 'other' })).filter((e) => e.buf);
     if (!files.length) return bad(res, 'Attach at least one piece of evidence (screenshot, letter, payment receipt or chat). The blacklist only lists evidence-backed reports.');
     if (!b.declaration) return bad(res, 'Please confirm the declaration that your report is truthful.');
+    if (!emailProven(req, email, b.code)) return bad(res, 'Verify your email: request a code and enter it (prevents fake or spam reports).');
     const public_id = `BL-${U.randomCode(2, 4)}`;
     const text = str(b.offerText, 50000);
     db.exec('BEGIN');
     try {
       const r = run(`INSERT INTO blacklist_reports (public_id,reporter_user_id,reporter_name,reporter_email,entity_company,entity_domain,entity_email,entity_phone,
-        entity_upi,entity_person,scam_type,amount_lost,description,offer_text,fingerprint) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        entity_upi,entity_person,scam_type,amount_lost,description,offer_text,fingerprint,reporter_verified) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`,
       public_id, req.user?.id || null, name, email, str(b.company, 160), U.domainOf(b.domain) || null, U.normEmail(b.email) || null, str(b.phone, 30) || null,
       U.normUpi(b.upi) || null, str(b.person, 120) || null, str(b.scamType, 80), Math.max(0, Number(b.amountLost) || 0), str(b.description, 6000),
       text || null, text ? JSON.stringify(U.fingerprint(text)) : null);
@@ -335,6 +391,7 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
       }
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
+    modlog('blacklist_report', public_id, 'submitted', null, 'pending', `${files.length} evidence file(s), reporter email verified`);
     res.json({ ok: true, id: public_id });
   });
 
@@ -343,8 +400,10 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     if (!r) return bad(res, 'Report not found', 404);
     const b = req.body || {};
     if (!str(b.name) || !emailOk(U.normEmail(b.email)) || str(b.statement).length < 40) return bad(res, 'Name, email and a statement of at least 40 characters are required.');
+    if (!emailProven(req, U.normEmail(b.email), b.code)) return bad(res, 'Verify your email: request a code and enter it.');
     run('INSERT INTO disputes (report_id,name,email,statement) VALUES (?,?,?,?)', r.id, str(b.name, 120), U.normEmail(b.email), str(b.statement, 6000));
     run("UPDATE blacklist_reports SET status='disputed' WHERE id=?", r.id);
+    modlog('dispute', r.public_id, 'dispute_opened', r.status, 'disputed', 'Named party filed a dispute; listing labelled “under dispute” pending review');
     res.json({ ok: true });
   });
 
@@ -362,13 +421,20 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     });
   });
   app.get('/api/admin/companies', admin, (req, res) => {
-    res.json({ companies: all(`SELECT c.*, u.name AS owner_name, u.email AS owner_email FROM companies c LEFT JOIN users u ON u.id=c.owner_user_id ORDER BY (c.status='pending') DESC, c.id DESC`) });
+    const rows = all(`SELECT c.*, u.name AS owner_name, u.email AS owner_email, u.email_verified AS owner_email_verified FROM companies c
+      LEFT JOIN users u ON u.id=c.owner_user_id ORDER BY (c.status='pending') DESC, c.id DESC`);
+    res.json({ companies: rows.map((c) => ({ ...c, free_mail_domain: FREE_MAIL.has(c.email_domain), website_domain_match: !!c.website && U.rootDomain(c.website) === U.rootDomain(c.email_domain) })) });
   });
   app.post('/api/admin/companies/:id', admin, (req, res) => {
     const status = ['verified', 'rejected', 'pending'].includes(req.body?.status) ? req.body.status : null;
     if (!status) return bad(res, 'Bad status');
+    const c = get('SELECT c.*, u.email_verified FROM companies c LEFT JOIN users u ON u.id=c.owner_user_id WHERE c.id=?', Number(req.params.id));
+    if (!c) return bad(res, 'Not found', 404);
+    if (status === 'verified' && !c.email_verified) return bad(res, 'The employer has not proven ownership of their work email yet (OTP). Cannot verify.');
+    if (status === 'verified' && FREE_MAIL.has(c.email_domain)) return bad(res, `@${c.email_domain} is a free-mail domain and cannot prove company ownership. Ask the employer to register with their company email.`);
     run(`UPDATE companies SET status=?, admin_note=?, verified_at=CASE WHEN ?='verified' THEN datetime('now') ELSE verified_at END WHERE id=?`,
-      status, str(req.body?.note, 500), status, Number(req.params.id));
+      status, str(req.body?.note, 500), status, c.id);
+    modlog('employer', c.name, status, c.status, status, status === 'verified' ? `Registration (${c.reg_type || 'ID'}) reviewed; @${c.email_domain} ownership proven by OTP` : str(req.body?.note, 300));
     res.json({ ok: true });
   });
   app.get('/api/admin/reports', admin, (req, res) => {
@@ -385,7 +451,34 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     if (status === 'verified' && !get('SELECT COUNT(*) n FROM evidence WHERE report_id=?', r.id).n) return bad(res, 'Cannot verify a report without evidence.');
     run(`UPDATE blacklist_reports SET status=?, admin_note=?, verified_at=CASE WHEN ?='verified' THEN datetime('now') ELSE verified_at END WHERE id=?`,
       status, str(req.body?.note, 1000), status, r.id);
+    const evCount = get('SELECT COUNT(*) n FROM evidence WHERE report_id=?', r.id).n;
+    modlog('blacklist_report', r.public_id, status, r.status, status,
+      status === 'verified' ? `Evidence reviewed (${evCount} file(s)); published` : (str(req.body?.note, 300) || `Report ${status}`));
     res.json({ ok: true });
+  });
+
+  // =================== Public transparency ===================
+  app.get('/api/transparency', (req, res) => {
+    const c = (sql, ...p) => get(sql, ...p).n;
+    res.json({
+      reports: {
+        received: c('SELECT COUNT(*) n FROM blacklist_reports'),
+        pending: c("SELECT COUNT(*) n FROM blacklist_reports WHERE status='pending'"),
+        verified: c("SELECT COUNT(*) n FROM blacklist_reports WHERE status IN ('verified','disputed')"),
+        rejected: c("SELECT COUNT(*) n FROM blacklist_reports WHERE status='rejected'"),
+        removed: c("SELECT COUNT(*) n FROM blacklist_reports WHERE status='removed'"),
+        avg_hours_to_verify: get("SELECT ROUND(AVG((julianday(verified_at)-julianday(created_at))*24),1) n FROM blacklist_reports WHERE verified_at IS NOT NULL AND verified_at>=created_at").n,
+        evidence_files: c('SELECT COUNT(*) n FROM evidence'),
+      },
+      disputes: {
+        filed: c('SELECT COUNT(*) n FROM disputes'), open: c("SELECT COUNT(*) n FROM disputes WHERE status='open'"),
+        upheld: c("SELECT COUNT(*) n FROM disputes WHERE status='upheld'"), rejected: c("SELECT COUNT(*) n FROM disputes WHERE status='rejected'"),
+      },
+      employers: { verified: c("SELECT COUNT(*) n FROM companies WHERE status='verified'"), rejected: c("SELECT COUNT(*) n FROM companies WHERE status='rejected'"), pending: c("SELECT COUNT(*) n FROM companies WHERE status='pending'") },
+      registry: { issued: c('SELECT COUNT(*) n FROM offers'), revoked: c("SELECT COUNT(*) n FROM offers WHERE status='revoked'"), verifications: c('SELECT COALESCE(SUM(verify_count),0) n FROM offers') },
+      checks: { total: c('SELECT COUNT(*) n FROM checks'), high: c("SELECT COUNT(*) n FROM checks WHERE verdict='high'") },
+      log: all('SELECT subject_type, subject_ref, action, from_status, to_status, public_note, created_at FROM moderation_log ORDER BY id DESC LIMIT 100'),
+    });
   });
   app.post('/api/admin/disputes/:id', admin, (req, res) => {
     const d = get('SELECT * FROM disputes WHERE id=?', Number(req.params.id));
@@ -393,6 +486,9 @@ module.exports = function trust(app, { need, bad, str, limit, companyOf, emailOk
     const upheld = req.body?.status === 'upheld';
     run('UPDATE disputes SET status=?, admin_note=? WHERE id=?', upheld ? 'upheld' : 'rejected', str(req.body?.note, 1000), d.id);
     run('UPDATE blacklist_reports SET status=? WHERE id=?', upheld ? 'removed' : 'verified', d.report_id);
+    const rep = get('SELECT public_id FROM blacklist_reports WHERE id=?', d.report_id);
+    modlog('dispute', rep.public_id, upheld ? 'dispute_upheld' : 'dispute_rejected', 'disputed', upheld ? 'removed' : 'verified',
+      upheld ? 'Dispute upheld; listing removed' : 'Dispute rejected after review; listing kept');
     res.json({ ok: true });
   });
   app.get('/api/admin/evidence/:id', admin, (req, res) => {

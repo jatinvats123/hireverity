@@ -4,6 +4,7 @@
 const dns = require('dns').promises;
 const { all, get } = require('./db');
 const U = require('./util');
+const { compareWithRegistry } = require('./tamper');
 
 const LIVE = process.env.OFFLINE !== '1';
 
@@ -276,6 +277,17 @@ async function analyze(input) {
     if (o.status === 'revoked') add('Document Forensics', 'critical', `Registry letter ${id} was REVOKED`, `Reason: ${o.revoke_reason || 'not given'}.`);
     else if (o.status === 'superseded') add('Document Forensics', 'medium', `Registry letter ${id} was superseded`, `A newer version (${o.superseded_by}) replaced it.`);
     else good('Document Forensics', `Registry ID ${id} is active`, `Issued by ${o.company_name} for the role ${o.designation}.`);
+    if (text.length > 100) {
+      const cmp = compareWithRegistry(text, o);
+      const bad = cmp.fields.filter((f) => f.status === 'mismatch');
+      if (bad.length) {
+        add('Document Forensics', 'critical', `Letter was altered: ${bad.map((f) => f.label).join(', ')} differ from the registry record`,
+          `The text you submitted does not match what ${o.company_name} registered under ${id}${bad.some((f) => f.field === 'designation') ? ` (registered designation: “${o.designation}”)` : ''}.`,
+          'Someone edited a genuine letter. Ask the employer to confirm the real terms through official channels.');
+      } else if (cmp.fields.some((f) => f.status === 'match')) {
+        good('Document Forensics', 'Letter content matches the registry record', cmp.fields.filter((f) => f.status === 'match').map((f) => f.label).join(', ') + ' match.');
+      }
+    }
     if (input.candidateName && U.normCompany(input.candidateName) !== U.normCompany(o.candidate_name)) {
       add('Duplicate / Reuse', 'critical', 'Registered letter belongs to someone else',
         `Registry ID ${id} was issued to ${U.maskName(o.candidate_name)}, not to the name you entered.`,

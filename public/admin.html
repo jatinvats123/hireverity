@@ -35,14 +35,17 @@
       ${companies.map((c) => `<tr><td><b>${esc(c.name)}</b><div class="hint">${esc(c.website || '')}</div></td>
       <td>${esc(c.reg_type || '—')}<div class="mono">${esc(c.reg_id || '—')}</div>
         ${c.reg_id ? `<a class="hint" href="https://www.mca.gov.in/content/mca/global/en/mca/master-data/MDS.html" target="_blank" rel="noopener">Look up on MCA ↗</a>` : ''}</td>
-      <td>${esc(c.owner_name || '')}<div class="hint">${esc(c.owner_email || '')}</div><div class="hint">@${esc(c.email_domain || '')}</div></td>
+      <td>${esc(c.owner_name || '')}<div class="hint">${esc(c.owner_email || '')}</div>
+        <div class="row" style="gap:4px;margin-top:4px">${c.owner_email_verified ? '<span class="badge ok">✓ email proven (OTP)</span>' : '<span class="badge bad">email not proven</span>'}
+        ${c.free_mail_domain ? '<span class="badge bad">free-mail domain</span>' : ''}
+        ${c.website ? (c.website_domain_match ? '<span class="badge ok">website = email domain</span>' : '<span class="badge warn">website ≠ email domain</span>') : ''}</div></td>
       <td>${badge(c.status)}${c.admin_note ? `<div class="hint">${esc(c.admin_note)}</div>` : ''}</td>
       <td class="row" style="gap:4px"><button class="btn ok sm" data-c="${c.id}" data-s="verified">Verify</button><button class="btn danger sm" data-c="${c.id}" data-s="rejected">Reject</button></td></tr>`).join('')}</table>
       <p class="hint">Checklist: registration ID format and lookup on MCA / GST portal · email domain matches website · domain age · no blacklist matches.</p></div>`;
     $$('[data-c]').forEach((b) => b.onclick = async () => {
       const note = b.dataset.s === 'rejected' ? prompt('Reason shown to the employer:') : '';
       if (b.dataset.s === 'rejected' && !note) return;
-      await api(`/api/admin/companies/${b.dataset.c}`, { body: { status: b.dataset.s, note } }); toast('Updated'); refresh();
+      try { await api(`/api/admin/companies/${b.dataset.c}`, { body: { status: b.dataset.s, note } }); toast('Updated'); refresh(); } catch (e) { toast(e.message, true); }
     });
   }
 

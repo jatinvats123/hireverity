@@ -7,7 +7,7 @@
 </head>
 <body>
 <div class="container" style="max-width:440px;margin-top:50px">
-  <div class="card">
+  <div class="card" id="loginCard">
     <h2>Welcome back</h2>
     <p class="muted">Candidates, employers and admins all log in here.</p>
     <form id="f">
@@ -15,19 +15,55 @@
       <div class="field"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"></div>
       <button class="btn" style="width:100%">Log in</button>
     </form>
-    <p class="hint" style="margin-top:14px">New here? <a href="/register">Create a free account</a>. Demo accounts are listed in the project README.</p>
+    <p class="hint" style="margin-top:14px"><a href="#" id="forgot">Forgot password?</a> · New here? <a href="/register">Create a free account</a>.</p>
+  </div>
+
+  <div class="card" id="resetCard" hidden>
+    <h2>Reset password</h2>
+    <p class="muted">We'll send a 6-digit code to your account email.</p>
+    <form id="r1">
+      <div class="field"><label for="rEmail">Email</label><input id="rEmail" type="email" required></div>
+      <button class="btn" style="width:100%">Send reset code</button>
+    </form>
+    <div id="rMsg"></div>
+    <form id="r2" hidden style="margin-top:12px">
+      <div class="field"><label for="rCode">Code</label><input type="text" id="rCode" inputmode="numeric" maxlength="6" required></div>
+      <div class="field"><label for="rPass">New password</label><input id="rPass" type="password" minlength="8" required autocomplete="new-password"><div class="hint">At least 8 characters. You'll be logged out everywhere else.</div></div>
+      <button class="btn" style="width:100%">Set new password</button>
+    </form>
+    <p class="hint" style="margin-top:14px"><a href="#" id="back">← Back to log in</a></p>
   </div>
 </div>
 <script src="/js/common.js"></script>
 <script>
+const { $, api, toast } = HV;
 HV.shell('');
-HV.$('#f').onsubmit = async (e) => {
+$('#f').onsubmit = async (e) => {
   e.preventDefault();
   try {
-    const r = await HV.api('/api/auth/login', { body: { email: HV.$('#email').value, password: HV.$('#password').value } });
+    const r = await api('/api/auth/login', { body: { email: $('#email').value, password: $('#password').value } });
     const next = HV.qs('next');
     location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : (r.role === 'admin' ? '/admin' : '/dashboard');
-  } catch (err) { HV.toast(err.message, true); }
+  } catch (err) { toast(err.message, true); }
+};
+const showReset = (on) => { $('#loginCard').hidden = on; $('#resetCard').hidden = !on; };
+$('#forgot').onclick = (e) => { e.preventDefault(); $('#rEmail').value = $('#email').value; showReset(true); };
+$('#back').onclick = (e) => { e.preventDefault(); showReset(false); };
+$('#r1').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('/api/auth/reset/request', { body: { email: $('#rEmail').value } });
+    $('#rMsg').innerHTML = r.demo_code ? HV.otpNotice(r, $('#rEmail').value) : `<div class="alert info" style="margin-top:8px">${HV.esc(r.message)}</div>`;
+    $('#r2').hidden = false;
+  } catch (err) { toast(err.message, true); }
+};
+$('#r2').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/auth/reset', { body: { email: $('#rEmail').value, code: $('#rCode').value, password: $('#rPass').value } });
+    toast('Password updated. Please log in.');
+    $('#email').value = $('#rEmail').value; $('#password').value = ''; showReset(false);
+  } catch (err) { toast(err.message, true); }
 };
 </script>
 </body>

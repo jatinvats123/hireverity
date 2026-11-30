@@ -122,6 +122,15 @@ function seed() {
   prior('VC-DEMO-0001', 'Rakesh Kumar', 'rakesh@demo.test', SCAM_TEMPLATE, 'high', 90);
   prior('VC-DEMO-0002', 'Divya Singh', 'divya@demo.test', SCAM_TEMPLATE, 'high', 88);
 
+  // Demo accounts and reports have already proven their email; Orbit Fintech's owner has not (to demo the OTP gate)
+  run("UPDATE users SET email_verified=1 WHERE email != 'talent@orbitfin.example'");
+  run("UPDATE blacklist_reports SET reporter_verified=1, created_at=datetime('now','-4 days')");
+  const log = (type, ref, action, from, to, note, ago) => run(`INSERT INTO moderation_log (subject_type,subject_ref,action,from_status,to_status,public_note,created_at)
+    VALUES (?,?,?,?,?,?,datetime('now', ?))`, type, ref, action, from, to, note, ago);
+  for (const n of ['Nimbus Labs Pvt Ltd', 'Saffron Retail Ltd', 'Kestrel Health LLP']) log('employer', n, 'verified', 'pending', 'verified', 'Registration reviewed; company email ownership proven by OTP', '-20 days');
+  for (const id of ['BL-DEMO-0001', 'BL-DEMO-0002', 'BL-DEMO-0003', 'BL-DEMO-0004']) log('blacklist_report', id, 'submitted', null, 'pending', 'Evidence attached; reporter email verified', '-4 days');
+  for (const id of ['BL-DEMO-0001', 'BL-DEMO-0002', 'BL-DEMO-0003']) log('blacklist_report', id, 'verified', 'pending', 'verified', 'Evidence reviewed; published', '-3 days');
+
   run("INSERT INTO grievances (ticket,category,name,email,description) VALUES ('GRV-DEMO-0001','Scam / Fake Job / Fraudulent Recruiter','Test User','user@demo.test','Recruiter on WhatsApp asking for registration fee in the name of a verified company.')");
   db.exec('COMMIT');
   console.log('Seeded demo data.');
@@ -129,7 +138,7 @@ function seed() {
 
 if (require.main === module) {
   if (process.argv.includes('--reset')) {
-    for (const t of ['share_access', 'salary_shares', 'offer_events', 'offers', 'evidence', 'disputes', 'blacklist_reports', 'checks', 'grievances', 'saved_jobs', 'applications', 'jobs', 'companies', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
+    for (const t of ['otps', 'moderation_log', 'share_access', 'salary_shares', 'offer_events', 'offers', 'evidence', 'disputes', 'blacklist_reports', 'checks', 'grievances', 'saved_jobs', 'applications', 'jobs', 'companies', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
     db.exec("DELETE FROM sqlite_sequence");
     for (const f of fs.readdirSync(path.join(DATA_DIR, 'uploads'))) fs.unlinkSync(path.join(DATA_DIR, 'uploads', f));
   }

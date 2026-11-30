@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transparency Report — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero" style="padding:44px 0 20px"><div class="container">
+  <span class="eyebrow">Public transparency report</span>
+  <h1 style="font-size:clamp(28px,4vw,40px)">Every moderation decision, in the open</h1>
+  <p class="lead">Live numbers and an append-only log of every blacklist, dispute and employer-verification decision. Reporter identities and evidence files stay private, but the decisions don't.</p>
+</div></section>
+<div class="container">
+  <div class="grid-4" id="tiles"></div>
+  <div class="grid-2" style="margin-top:16px;align-items:start">
+    <div class="card" id="funnel"></div>
+    <div class="card"><h3>Our rules</h3><ul class="feature-list">
+      <li>No report is published without evidence and a moderator's review</li>
+      <li>Reporters must prove their email (OTP); anonymous spam can't list anyone</li>
+      <li>Anyone named can dispute; the listing is labelled until re-reviewed</li>
+      <li>Employers are verified only after proving company-email ownership and a registration-ID review</li>
+      <li>Decisions are logged here permanently and cannot be silently edited</li></ul>
+      <a href="/trust">Full methodology →</a></div>
+  </div>
+  <div class="card" style="margin-top:16px"><div class="row between"><h3 style="margin:0">Moderation log</h3>
+    <select id="filter" style="max-width:220px"><option value="">All decisions</option><option value="blacklist_report">Blacklist reports</option><option value="dispute">Disputes</option><option value="employer">Employer verification</option></select></div>
+    <div class="table-wrap" style="margin-top:10px"><table id="log"></table></div></div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = HV;
+  await HV.shell('');
+  const d = await api('/api/transparency');
+  const tile = (n, l) => `<div class="stat"><b>${n ?? '—'}</b><span>${l}</span></div>`;
+  $('#tiles').innerHTML = tile(d.reports.received, 'scam reports received') + tile(d.reports.verified, 'verified & listed')
+    + tile(d.disputes.filed, 'disputes filed') + tile(d.employers.verified, 'employers verified');
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  $('#funnel').innerHTML = `<h3>Report outcomes</h3><table>
+    <tr><td>Received</td><td><b>${d.reports.received}</b></td></tr>
+    <tr><td>Awaiting review</td><td>${d.reports.pending}</td></tr>
+    <tr><td>Verified &amp; listed</td><td>${d.reports.verified} (${pct(d.reports.verified, d.reports.received)}%)</td></tr>
+    <tr><td>Rejected (insufficient evidence)</td><td>${d.reports.rejected}</td></tr>
+    <tr><td>Removed (after dispute / error)</td><td>${d.reports.removed}</td></tr>
+    <tr><td>Evidence files reviewed</td><td>${d.reports.evidence_files}</td></tr>
+    <tr><td>Avg. time to verify</td><td>${d.reports.avg_hours_to_verify != null ? d.reports.avg_hours_to_verify + ' h' : '—'}</td></tr>
+    <tr><td>Disputes upheld / rejected / open</td><td>${d.disputes.upheld} / ${d.disputes.rejected} / ${d.disputes.open}</td></tr>
+    <tr><td>Offer letters issued / revoked</td><td>${d.registry.issued} / ${d.registry.revoked}</td></tr>
+    <tr><td>Registry verifications</td><td>${d.registry.verifications}</td></tr>
+    <tr><td>Offers checked / high-risk</td><td>${d.checks.total} / ${d.checks.high}</td></tr></table>`;
+  const TYPE = { blacklist_report: 'Blacklist report', dispute: 'Dispute', employer: 'Employer' };
+  const CLS = { verified: 'ok', dispute_rejected: 'ok', rejected: 'bad', removed: 'bad', dispute_upheld: 'warn', dispute_opened: 'warn', submitted: '', pending: 'warn' };
+  function render() {
+    const f = $('#filter').value;
+    const rows = d.log.filter((l) => !f || l.subject_type === f);
+    $('#log').innerHTML = '<tr><th>When</th><th>Type</th><th>Subject</th><th>Decision</th><th>Public note</th></tr>' + (rows.map((l) => `<tr>
+      <td>${HV.date(l.created_at)}</td><td>${TYPE[l.subject_type] || esc(l.subject_type)}</td>
+      <td>${l.subject_type === 'employer' ? esc(l.subject_ref) : `<a class="mono" href="/blacklist?id=${esc(l.subject_ref)}">${esc(l.subject_ref)}</a>`}</td>
+      <td><span class="badge ${CLS[l.action] ?? ''}">${esc(l.action.replace('_', ' '))}</span>${l.from_status ? `<div class="hint">${esc(l.from_status)} → ${esc(l.to_status)}</div>` : ''}</td>
+      <td>${esc(l.public_note || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No decisions yet.</td></tr>');
+  }
+  $('#filter').onchange = render; render();
+})();
+</script>
+</body>
+</html>

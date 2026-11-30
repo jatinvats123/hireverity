@@ -24,9 +24,11 @@
       <button class="btn">Verify</button>
     </form>
     <form id="byFile" hidden>
-      <div class="field"><label for="file">Offer letter file</label><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg" required>
-        <div class="hint">Works when the employer sealed the final file on the registry. Any edit — even one character — changes the fingerprint.</div></div>
-      <button class="btn">Compare fingerprint</button>
+      <div class="field"><label for="file">Offer letter file (PDF / image)</label><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg">
+        <div class="hint" id="fileHint">We compare its SHA-256 with the sealed copy and read the PDF text in your browser.</div></div>
+      <div class="field"><label for="text">…and/or paste the letter text</label><textarea id="text" placeholder="Paste the full letter text (needed for scanned images)"></textarea></div>
+      <button class="btn">Check document</button>
+      <p class="hint">Detects: exact sealed copy · forged Registry IDs · <b>edited fields</b> (name, employer, designation, joining date, location, CTC) · copies of registered letters with the ID removed.</p>
     </form>
   </div>
   <div id="out"></div>
@@ -80,13 +82,39 @@
         <tr><th>Times verified</th><td>${r.verify_count}</td></tr></table></div></div>`;
   }
   $('#byId').onsubmit = async (e) => { e.preventDefault(); try { await verify($('#docId').value, $('#name').value); history.replaceState(null, '', `/verify?id=${$('#docId').value.trim().toUpperCase()}`); } catch (err) { toast(err.message, true); } };
+  $('#file').onchange = async () => {
+    const f = $('#file').files[0]; if (!f || f.type !== 'application/pdf') return;
+    $('#fileHint').textContent = 'Reading PDF text…';
+    const info = await HV.pdfInfo(f);
+    if (info.text && !$('#text').value) $('#text').value = info.text.slice(0, 60000);
+    $('#fileHint').textContent = info.text ? 'PDF text extracted ✓ (stays in your browser until you click Check).' : 'No text layer (scanned). Paste the text below for the field check.';
+  };
+  const DOC_VERDICT = {
+    authentic: ['lower', '✅ Exact sealed copy — authentic', 'This file is byte-for-byte identical to the letter the employer sealed on the registry.'],
+    content_matches: ['lower', '✅ Content matches the registry record', 'Every field we could read matches what the employer registered.'],
+    content_matches_file_differs: ['review', '⚠️ Content matches, but the file differs from the sealed copy', 'The wording matches, but the file is not the one the employer sealed. It may simply be re-saved, but ask for the original.'],
+    id_found: ['review', 'Registry ID found — add the letter text for a field check', 'Paste the letter text so we can compare every field.'],
+    tampered: ['high', '⛔ Altered letter — fields differ from the registry', 'A genuine registered letter was edited. Do not rely on the changed terms.'],
+    copy_without_id: ['high', '⛔ Copy of a registered letter with the Registry ID removed', 'This text closely matches a letter registered for someone else, but the ID is missing. It is likely a reused or forged copy.'],
+    forged_id: ['high', '⛔ Forged Registry ID', 'The document quotes a Registry ID that was never issued.'],
+    not_registered: ['insufficient', 'Not found in the registry', 'This letter was not issued through HireVerity. That alone does not make it fake, so run a scam check.'],
+    revoked: ['high', '⛔ Registered letter was revoked', 'The employer withdrew this letter.'],
+    superseded: ['review', '⚠️ Superseded by a newer version', 'Ask the employer for the latest letter.'],
+  };
+  const STATUS_TXT = { match: ['ok', '✓ matches'], mismatch: ['bad', '✗ differs'], not_found: ['', 'not found in text'] };
   $('#byFile').onsubmit = async (e) => {
     e.preventDefault();
-    const f = $('#file').files[0]; if (!f) return;
+    const f = $('#file').files[0];
     try {
-      const r = await api('/api/verify/file', { body: { file: await HV.fileToPayload(f) } });
-      if (r.match) { await verify(r.match); $('#out').insertAdjacentHTML('afterbegin', `<div class="alert ok">File fingerprint matches the sealed copy of <b>${esc(r.match)}</b> exactly.</div>`); }
-      else $('#out').innerHTML = `<div class="verdict review" style="margin-bottom:16px"><h2>No sealed file matches</h2><p style="margin:8px 0 0">SHA-256 <code>${esc(r.sha256)}</code> is not on the registry. The file may be edited, re-saved, or simply never sealed — verify by Registry ID instead, or <a href="/check">run a scam check</a>.</p></div>`;
+      const r = await api('/api/verify/file', { body: { file: f ? await HV.fileToPayload(f) : null, text: $('#text').value } });
+      const [cls, title, blurb] = DOC_VERDICT[r.verdict] || DOC_VERDICT.not_registered;
+      $('#out').innerHTML = `<div class="verdict ${cls}" style="margin-bottom:16px"><h2>${title}</h2><p style="margin:8px 0 0">${blurb}</p>
+        ${r.doc_id ? `<p style="margin:6px 0 0">Registry record: <a class="mono" href="/verify?id=${esc(r.doc_id)}">${esc(r.doc_id)}</a> · ${esc(r.employer || '')} · status <b>${esc(r.status)}</b>${r.similarity ? ` · ${r.similarity}% text similarity` : ''}</p>` : ''}
+        ${r.claimed_ids ? `<p style="margin:6px 0 0">Claimed ID(s): <span class="mono">${r.claimed_ids.map(esc).join(', ')}</span> — never issued.</p>` : ''}</div>
+        ${r.comparison ? `<div class="card"><h3>Field-by-field check</h3><table><tr><th>Field</th><th>Registry says</th><th>Your document</th></tr>
+          ${r.comparison.fields.map((x) => `<tr><td>${esc(x.label)}</td><td>${x.expected === 'private' ? '🔒 private' : esc(x.expected)}</td><td><span class="badge ${STATUS_TXT[x.status][0]}">${STATUS_TXT[x.status][1]}</span></td></tr>`).join('')}</table>
+          <p class="hint">Compensation is compared without revealing the registered figure.</p></div>` : ''}
+        ${r.sha256 ? `<p class="hint">File SHA-256: <code>${esc(r.sha256)}</code>${r.sealed_mismatch ? ' — differs from the sealed copy' : ''}</p>` : ''}`;
     } catch (err) { toast(err.message, true); }
   };
   if (HV.qs('id')) { $('#docId').value = HV.qs('id'); verify(HV.qs('id')).catch((e) => toast(e.message, true)); }

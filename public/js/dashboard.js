@@ -66,6 +66,7 @@
   }
 
   async function candOffers() {
+    if (!user.email_verified) { $('#panel').innerHTML = '<div class="card empty">🔒 Verify your email above to see offer letters issued to it.</div>'; return; }
     const { offers } = await api('/api/me/offers');
     $('#panel').innerHTML = `<div class="alert info">Offers issued to <b>${esc(user.email)}</b> through the Verity Registry appear here automatically. Your salary is <b>never</b> shown on public verification — you create share links when a bank, landlord, BGV agency or embassy needs it, and you can revoke them any time.</div>`
       + (offers.map((o) => `<div class="card">
@@ -125,7 +126,9 @@
   async function empCompany() {
     const { company: c } = await api('/api/auth/me');
     const st = { verified: ['ok', '✓ Verified employer', 'You can post unlimited jobs and issue registry offer letters.'],
-      pending: ['warn', 'Verification pending', 'Our team is reviewing your registration ID and email domain. You can post up to 3 jobs meanwhile; registry offers unlock after verification.'],
+      pending: ['warn', 'Verification pending', user.email_verified
+        ? 'Your company email is proven. Our team is reviewing your registration ID. You can post up to 3 jobs meanwhile; registry offers unlock after verification.'
+        : 'Step 1: verify your company email above (OTP). Step 2: our team reviews your registration ID. Free-mail addresses (Gmail, Yahoo…) cannot be verified.'],
       rejected: ['bad', 'Verification rejected', c.admin_note || 'Contact support.'] }[c.status];
     $('#panel').innerHTML = `<div class="alert ${st[0]}"><b>${st[1]}.</b> ${esc(st[2])}</div>
       <form class="card" id="cf"><h3>Company profile</h3>
@@ -287,6 +290,28 @@
     if (!tabs.some(([k]) => k === current)) current = tabs[0][0];
     (fns[current] || tabs[0][0])().catch((e) => { $('#panel').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; });
   }
+  // ---- email ownership banner ----
+  if (!user.email_verified) {
+    const why = user.role === 'employer'
+      ? 'Employers must prove they own their company email before our team can verify the company, and before posting jobs.'
+      : 'Offer letters are matched to your email, so you must prove you own it before you can see offers, accept them or share salary.';
+    const box = document.createElement('div');
+    box.className = 'card'; box.id = 'verifyBox'; box.style.marginBottom = '16px'; box.style.borderColor = 'var(--warn)';
+    box.innerHTML = `<h3>📧 Verify your email: ${esc(user.email)}</h3><p class="muted">${why}</p>
+      <div class="row"><input type="text" id="otpCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="max-width:160px">
+      <button class="btn" id="otpVerify">Verify</button><button class="btn ghost" id="otpSend">Send a new code</button></div><div id="otpMsg"></div>`;
+    $('#tabs').before(box);
+    let demo = null;
+    try { demo = JSON.parse(sessionStorage.getItem('hv_signup_otp') || 'null'); sessionStorage.removeItem('hv_signup_otp'); } catch { /* ignore */ }
+    if (demo) $('#otpMsg').innerHTML = HV.otpNotice(demo, user.email);
+    $('#otpSend').onclick = async () => {
+      try { const r = await api('/api/auth/email/send', { method: 'POST' }); $('#otpMsg').innerHTML = HV.otpNotice(r, user.email); } catch (e) { toast(e.message, true); }
+    };
+    $('#otpVerify').onclick = async () => {
+      try { await api('/api/auth/email/verify', { body: { code: $('#otpCode').value } }); toast('Email verified ✓'); setTimeout(() => location.reload(), 600); } catch (e) { toast(e.message, true); }
+    };
+  }
+
   if (user.role === 'employer') $('#headActions').innerHTML = '<a class="btn ghost" href="/verify">Verify a letter</a>';
   else $('#headActions').innerHTML = '<a class="btn ghost" href="/check">Check an offer</a>';
   renderTabs(); show();

@@ -6,7 +6,7 @@ const HV = (() => {
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
   async function api(path, opts = {}) {
-    const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: {}, credentials: 'same-origin' };
+    const init = { method: opts.method || (opts.body ? 'POST' : 'GET'), headers: { 'X-HV': '1' }, credentials: 'same-origin' };
     if (opts.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
     const res = await fetch(path, init);
     let data = {};
@@ -98,6 +98,13 @@ const HV = (() => {
   };
   const SEV = { critical: ['Critical', 'bad'], high: ['High', 'bad'], medium: ['Medium', 'warn'], low: ['Low', 'warn'], info: ['Info', 'info'], positive: ['Good sign', 'ok'] };
 
+  // After an OTP request: explain where the code went. In demo mode (no mail provider configured)
+  // the server returns the code so the demo works; that banner says so plainly.
+  function otpNotice(r, email) {
+    if (r?.demo_code) return `<div class="alert warn" style="margin-top:8px">📧 <b>Demo mode</b> — no email service is configured, so the code is shown here: <b class="mono" style="font-size:16px">${esc(r.demo_code)}</b>. In production it is only emailed to ${esc(email || 'you')}.</div>`;
+    return `<div class="alert info" style="margin-top:8px">📧 We emailed a 6-digit code to <b>${esc(email || 'you')}</b>. It expires in 10 minutes.</div>`;
+  }
+
   function renderSignals(signals) {
     if (!signals.length) return '<p class="muted">No signals.</p>';
     return signals.map((s) => `<div class="signal">
@@ -134,7 +141,7 @@ const HV = (() => {
       <div><a class="logo" href="/"><span class="logo-mark">✓</span>HireVerity</a>
         <p class="muted" style="margin-top:10px">Trusted hiring for India and beyond. Candidates never pay to apply, get hired or receive an offer.</p></div>
       <div><h4>Candidates</h4><ul><li><a href="/jobs">Find jobs</a></li><li><a href="/ats">ATS resume check</a></li><li><a href="/salary">Salary insights</a></li><li><a href="/register">Create profile</a></li></ul></div>
-      <div><h4>Trust</h4><ul><li><a href="/check">Offer scam checker</a></li><li><a href="/verify">Verify offer letter</a></li><li><a href="/blacklist">Fraud blacklist</a></li><li><a href="/trust">Trust center &amp; grievance</a></li></ul></div>
+      <div><h4>Trust</h4><ul><li><a href="/check">Offer scam checker</a></li><li><a href="/verify">Verify offer letter</a></li><li><a href="/blacklist">Fraud blacklist</a></li><li><a href="/transparency">Transparency report</a></li><li><a href="/trust">Trust center &amp; grievance</a></li></ul></div>
       <div><h4>Employers</h4><ul><li><a href="/employers">Why HireVerity</a></li><li><a href="/register?role=employer">Post a job free</a></li><li><a href="/employers#registry">Issue verifiable offers</a></li></ul></div>
     </div><div class="hr"></div><div class="row between"><small>© ${new Date().getFullYear()} HireVerity. Risk results are heuristic guidance, not legal findings.</small>
       <small>Grievances acknowledged within 24h · resolved within 15 days · <a href="/trust#grievance">Raise a grievance</a></small></div></div>`;
@@ -142,5 +149,5 @@ const HV = (() => {
     return user;
   }
 
-  return { esc, qs, $, $$, api, me, toast, inr, lpa, salaryRange, date, ago, initials, fileToPayload, sha256File, pdfInfo, openModal, closeModal, VERDICT, SEV, renderSignals, shell };
+  return { otpNotice, esc, qs, $, $$, api, me, toast, inr, lpa, salaryRange, date, ago, initials, fileToPayload, sha256File, pdfInfo, openModal, closeModal, VERDICT, SEV, renderSignals, shell };
 })();
