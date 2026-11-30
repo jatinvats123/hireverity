@@ -74,7 +74,23 @@ The prompting loop used for every feature:
 | **Fraud Blacklist** | `/blacklist` | Evidence-backed reports, corroboration, disputes, search by phone, UPI, email, domain or company |
 | **Transparency report** | `/transparency` | Outcome stats and an append-only moderation log |
 | **Careers** | `/jobs`, `/dashboard` | Job search with filters, apply with consent and knock-out questions, employer Kanban pipeline with skill-fit %, contacts hidden until interview |
-| **Tools & trust** | `/ats`, `/trust`, `/admin` | ATS resume checker, methodology/FAQ/grievance tickets, admin moderation console |
+| **Admin console** | `/admin` | Employer verification, blacklist moderation with evidence viewer, disputes, recent checks, grievances (details below) |
+| **Tools & trust** | `/ats`, `/trust` | ATS resume checker, methodology/FAQ/grievance tickets, light/dark theme toggle |
+
+### 🛡️ Admin console (`/admin`)
+The trust layer has a human in the loop. Admins (moderators) decide what becomes "verified", and every decision is logged publicly on `/transparency`.
+
+| Tab | What the admin does | Safeguards built in |
+|---|---|---|
+| **Employer verification** | Approve or reject companies that want the green "Verified employer" badge and the right to issue registry offer letters | Shows registration ID (CIN/GSTIN/LLPIN) with an MCA lookup link, whether the owner **proved their company email by OTP**, and whether the website matches the email domain. **Cannot verify** an employer whose email isn't proven or who uses Gmail/Yahoo. |
+| **Blacklist reports** | Review scam reports (pending / verified / disputed / rejected / removed), open the **evidence files**, and publish, reject or remove | Shows how many **other verified reports share the same phone, UPI, email or domain** (corroboration). A report **cannot be published without evidence**. |
+| **Disputes** | Read the named party's statement and **uphold** (listing removed) or **reject** (listing stays) | Listing is shown as "Under dispute" publicly until decided. |
+| **Recent checks** | See recent scam checks and their verdicts | Shareable report links for follow-up. |
+| **Grievances** | Track grievance tickets (open → in progress → resolved) | Ticket IDs, IT Rules 2021 timelines (24h acknowledgement, 15-day resolution). |
+
+Every admin decision (employer verified or rejected, report published or removed, dispute upheld or rejected) is written to an **append-only moderation log**, shown publicly on `/transparency` without exposing reporter identities.
+
+**Access:** admin login is `admin@hireverity.test`. Locally the password is `Admin@12345`. On the live site the password is not published, because the admin view shows reporters' names and emails and uploaded evidence. It is generated at deploy time (or set with `ADMIN_PASSWORD`), and judges who want to see the admin console live can request access from the author.
 
 ### Detection signals (scam checker + X-Ray rule engine)
 - **Entity & domain:** verified-employer match, brand impersonation, lookalike domains, live MX records, live domain age (RDAP; under 90 days is critical), email vs website mismatch.
