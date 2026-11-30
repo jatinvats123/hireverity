@@ -6,7 +6,9 @@
   "type": "commonjs",
   "scripts": {
     "start": "node --env-file-if-exists=.env --no-warnings server/index.js",
-    "seed": "node --env-file-if-exists=.env --no-warnings server/seed.js --reset"
+    "seed": "node --env-file-if-exists=.env --no-warnings server/seed.js --reset",
+    "test:smoke": "node tests/smoke-public.js https://hireverity.onrender.com",
+    "test:e2e": "node tests/e2e-flows.js http://localhost:3999"
   },
   "engines": {
     "node": "24.x"
