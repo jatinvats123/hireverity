@@ -1,0 +1,20 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo
+services:
+  - type: web
+    name: hireverity
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/stats
+    autoDeploy: true
+    envVars:
+      - key: ADMIN_PASSWORD   # admin@hireverity.test password; view it in the Render dashboard -> Environment
+        generateValue: true
+    # Free plan has no persistent disk: the SQLite DB resets (and re-seeds demo data) on every deploy/restart.
+    # For persistent data, switch to plan: starter and uncomment:
+    # disk:
+    #   name: hireverity-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # and add env var DATA_DIR=/var/data

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offer Scam Checker — HireVerity</title>
+<meta name="description" content="Free job offer scam checker: domain, document, payment, legal, blacklist and reused-letter checks with explanations.">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero" style="padding:44px 0 20px">
+  <div class="container narrow">
+    <span class="eyebrow">Verity Check · free · no login</span>
+    <h1 style="font-size:clamp(28px,4vw,40px)">Verify the offer before you pay, resign or share documents.</h1>
+    <p class="lead">Over 20 checks in 4 pillars — entity &amp; domain, document forensics, communication &amp; money, statutory — plus the fraud blacklist and duplicate/reused-letter detection.</p>
+    <div class="alert warn"><b>Privacy shield:</b> blur Aadhaar, PAN, passport and bank details before uploading. Files are hashed for duplicate detection; we keep only the SHA-256 fingerprint and a short excerpt, never the file itself.</div>
+  </div>
+</section>
+
+<div class="container narrow">
+  <div id="result"></div>
+  <div class="card" id="samples"><h3>Try a sample case</h3><div class="row">
+    <button class="btn ghost sm" data-sample="fake">🚨 Fake IT offer + laptop deposit</button>
+    <button class="btn ghost sm" data-sample="gulf">✈️ Gulf hotel job on visit visa</button>
+    <button class="btn ghost sm" data-sample="genuine">✅ Registered genuine offer</button></div></div>
+
+  <form id="f">
+    <div class="card">
+      <h3>1 · The offer</h3>
+      <div class="dropzone" id="drop">📄 <b>Drop the offer letter / screenshot here</b> or click to choose<div class="hint">PDF, PNG, JPG · max 10 MB · optional but recommended</div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden></div>
+      <div id="fileInfo" class="hint" style="margin-top:8px"></div>
+      <div class="field" style="margin-top:14px"><label for="offerText">Offer text / message</label><textarea id="offerText" placeholder="Paste the offer email, WhatsApp message or letter text. PDF text is extracted automatically."></textarea></div>
+      <div class="grid-2">
+        <div class="field"><label for="company">Employer / company name <span class="req">*</span></label><input id="company" required></div>
+        <div class="field"><label for="jobTitle">Job title offered</label><input id="jobTitle"></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="website">Employer website</label><input id="website" placeholder="https://"></div>
+        <div class="field"><label for="country">Job country</label><select id="country">
+          <option>India</option><option>UAE</option><option>Saudi Arabia</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>United Kingdom</option>
+          <option>United States</option><option>Canada</option><option>Singapore</option><option>Malaysia</option><option>Other overseas</option></select></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="compensation">Salary offered</label><input id="compensation" placeholder="e.g. 45,000 per month or 6 LPA"></div>
+        <div class="field"><label for="docId">Registry ID on the letter (if any)</label><input id="docId" placeholder="HV-XXXX-XXXX-XXXX"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2 · Recruiter &amp; channel</h3>
+      <div class="grid-2">
+        <div class="field"><label for="recruiterName">Recruiter / agency name</label><input id="recruiterName"></div>
+        <div class="field"><label for="recruiterEmail">Recruiter email</label><input id="recruiterEmail" type="email"><div class="hint">We check free-mail, lookalike domains, mail servers and domain age.</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label for="recruiterPhone">Recruiter phone / WhatsApp</label><input id="recruiterPhone" type="tel"></div>
+        <div class="field"><label for="channel">How did they contact you?</label><select id="channel">
+          <option value="">Select</option><option value="email">Official email (+ calls)</option><option value="mixed">Email and WhatsApp</option>
+          <option value="whatsapp_only">WhatsApp only</option><option value="telegram_only">Telegram only</option></select></div>
+      </div>
+      <div class="field" id="raRow" hidden><label for="agencyLicence">MEA recruiting-agent (RA) licence no.</label><input id="agencyLicence" placeholder="B-0000/DEL/PER/1000+/5/0000/2020"></div>
+    </div>
+
+    <div class="card">
+      <h3>3 · Critical screening questions</h3>
+      <div class="field"><label>Did you attend a structured interview?</label><div class="radio-group">
+        <label class="radio"><input type="radio" name="interview" value="yes"> Yes — technical / HR rounds (video or in person)</label>
+        <label class="radio"><input type="radio" name="interview" value="no"> No — I was selected directly</label></div></div>
+      <div class="field"><label>Did they ask you for any money?</label><div class="radio-group">
+        <label class="radio"><input type="radio" name="feeAsked" value="no"> No</label>
+        <label class="radio"><input type="radio" name="feeAsked" value="yes"> Yes — registration, laptop, training, document, visa or other fee</label></div></div>
+      <div class="field" id="feeRow" hidden><label for="feeDetails">Amount and stated reason</label><input id="feeDetails" placeholder="e.g. ₹4,500 refundable laptop deposit"></div>
+      <div class="field"><label>Deadline pressure?</label><div class="radio-group">
+        <label class="radio"><input type="radio" name="urgency" value="normal"> Normal — several days to decide</label>
+        <label class="radio"><input type="radio" name="urgency" value="urgent"> Urgent — pay or accept within 12–24 hours</label></div></div>
+      <div class="field" id="visaRow" hidden><label>Visa promised (overseas jobs)</label><div class="radio-group">
+        <label class="radio"><input type="radio" name="visa" value="work"> Proper employment / work visa</label>
+        <label class="radio"><input type="radio" name="visa" value="tourist"> Tourist / visit visa, “will be converted later”</label>
+        <label class="radio"><input type="radio" name="visa" value="unclear"> Not specified / unclear</label></div></div>
+    </div>
+
+    <div class="card">
+      <h3>4 · About you (optional)</h3>
+      <p class="hint">Used only to detect <b>reused offers</b> — e.g. the same letter sent to many people, or someone else's genuine letter edited with your name.</p>
+      <div class="grid-2">
+        <div class="field"><label for="candidateName">Your name as on the letter</label><input id="candidateName"></div>
+        <div class="field"><label for="candidateEmail">Your email</label><input id="candidateEmail" type="email"></div>
+      </div>
+      <button class="btn lg" style="width:100%" id="go">Run risk analysis</button>
+      <p class="hint" style="text-align:center">Free · instant · results are heuristic guidance, not a legal finding.</p>
+    </div>
+  </form>
+
+  <div class="card"><h3>The 4 outcomes</h3><div class="grid-2">
+    <div><span class="badge ok">Lower Risk</span><p class="hint">No major red flags; corporate domain and interview confirmed.</p></div>
+    <div><span class="badge warn">Review Recommended</span><p class="hint">Unconfirmed details or minor discrepancies. Confirm with HR via official channels.</p></div>
+    <div><span class="badge bad">High Risk</span><p class="hint">Payment demands, impersonation, blacklisted identifiers, illegal visa advice or reused letters.</p></div>
+    <div><span class="badge">Insufficient Evidence</span><p class="hint">Too little information to judge — add email, text or the file.</p></div></div>
+    <p class="hint">Official portals: <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a> (call 1930) · <a href="https://emigrate.gov.in" target="_blank" rel="noopener">eMigrate (MEA)</a> · <a href="https://www.mca.gov.in" target="_blank" rel="noopener">MCA company search</a></p></div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc, toast } = HV;
+  await HV.shell('check');
+  let filePayload = null, fileMeta = null;
+
+  const radio = (n) => document.querySelector(`input[name=${n}]:checked`)?.value || '';
+  const sync = () => {
+    $('#feeRow').hidden = radio('feeAsked') !== 'yes';
+    const overseas = $('#country').value !== 'India';
+    $('#visaRow').hidden = !overseas; $('#raRow').hidden = !overseas;
+  };
+  $$('input[type=radio], #country').forEach((el) => el.addEventListener('change', sync));
+  if (HV.qs('company')) $('#company').value = HV.qs('company');
+
+  const drop = $('#drop');
+  drop.onclick = () => $('#file').click();
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag'); };
+  drop.ondragleave = () => drop.classList.remove('drag');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('drag'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+  $('#file').onchange = (e) => e.target.files[0] && handleFile(e.target.files[0]);
+  async function handleFile(f) {
+    try {
+      filePayload = await HV.fileToPayload(f);
+      $('#fileInfo').innerHTML = `📎 ${esc(f.name)} · ${(f.size / 1024).toFixed(0)} KB · reading…`;
+      if (f.type === 'application/pdf') {
+        const info = await HV.pdfInfo(f);
+        fileMeta = info.meta;
+        if (info.text && !$('#offerText').value) $('#offerText').value = info.text.slice(0, 20000);
+        $('#fileInfo').innerHTML = `📎 ${esc(f.name)} · ${info.text ? 'text extracted ✓' : 'no text layer (scanned image) — paste the text manually'}${fileMeta?.producer ? ` · made with “${esc(fileMeta.producer)}”` : ''}`;
+      } else {
+        $('#fileInfo').innerHTML = `📎 ${esc(f.name)} · image attached (used for duplicate detection). Please paste the text below too.`;
+      }
+    } catch (e) { toast(e.message, true); }
+  }
+
+  const SAMPLES = {
+    fake: { company: 'TCS', jobTitle: 'Associate Software Engineer', recruiterEmail: 'tcs.hiring.desk@gmail.com', recruiterPhone: '+91 98765 00011', compensation: '45,000 per month',
+      channel: 'whatsapp_only', interview: 'no', feeAsked: 'yes', feeDetails: '₹4,500 refundable laptop deposit', urgency: 'urgent', candidateName: 'Demo Candidate',
+      offerText: 'Dear Candidate, Congratulations! You have been selected for the post of Associate Software Engineer at our company after your resume shortlisting. No further interview is required. Your monthly salary will be Rs 45,000 plus benefits. To complete your onboarding you must pay a refundable laptop deposit of Rs 4,500 within 24 hours through Google Pay to the HR account hrtcsjobs@ybl. After payment kindly share the screenshot on WhatsApp to the HR team. Your joining kit, ID card and laptop will be couriered to your address. If the payment is not received your offer will be cancelled and the seat will be given to the next candidate. Regards, HR Recruitment Team.' },
+    gulf: { company: 'Desert Pearl Hotels', jobTitle: 'Hotel Receptionist', country: 'UAE', recruiterName: 'Sky Overseas Placement', recruiterEmail: 'jobs@skyoverseasplacement.com', compensation: '3500 AED per month',
+      channel: 'mixed', interview: 'yes', feeAsked: 'no', urgency: 'normal', visa: 'tourist',
+      offerText: 'You are selected for the post of hotel receptionist in Dubai. Salary 3500 AED per month with food and accommodation. You will travel on a visit visa which will be converted to employment visa after arrival. Please send passport copy.' },
+    genuine: { company: 'Nimbus Labs Pvt Ltd', jobTitle: 'Backend Engineer', website: 'https://nimbuslabs.example', recruiterEmail: 'hr@nimbuslabs.example', compensation: '14.5 LPA',
+      channel: 'email', interview: 'yes', feeAsked: 'no', urgency: 'normal', docId: 'HV-DEMO-NMBS-0001', candidateName: 'Aarav Sharma',
+      offerText: 'We are pleased to offer you the position of Backend Engineer in the Engineering department at Nimbus Labs Pvt Ltd, based in Bengaluru. This letter is registered on the HireVerity Registry under ID HV-DEMO-NMBS-0001.' },
+  };
+  $$('[data-sample]').forEach((b) => b.onclick = () => {
+    $('#f').reset(); filePayload = null; fileMeta = null; $('#fileInfo').textContent = '';
+    const s = SAMPLES[b.dataset.sample];
+    for (const [k, v] of Object.entries(s)) {
+      const el = document.getElementById(k);
+      if (el) el.value = v; else { const r = document.querySelector(`input[name=${k}][value="${v}"]`); if (r) r.checked = true; }
+    }
+    sync(); $('#f').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  function render(r) {
+    const v = HV.VERDICT[r.verdict];
+    const pillars = {};
+    for (const s of r.signals) (pillars[s.pillar] ||= []).push(s);
+    $('#result').innerHTML = `<div class="verdict ${r.verdict}" style="margin-bottom:16px">
+      <div class="row between"><div><span class="eyebrow" style="color:inherit">Report ${esc(r.id)}</span><h2>${v.label}</h2></div><div style="text-align:right"><b style="font-size:32px">${r.score}</b><div class="hint">risk score / 100</div></div></div>
+      <div class="meter"><div style="width:${r.score}%;background:${v.color}"></div></div>
+      <p style="margin:8px 0 0">${v.blurb}</p></div>
+      <div class="card"><div class="row between"><h3 style="margin:0">Why — ${r.signals.length} signal(s)</h3>
+        <div class="row no-print"><button class="btn ghost sm" id="copyLink">Copy report link</button><button class="btn ghost sm" onclick="print()">Print</button></div></div>
+        ${HV.renderSignals(r.signals)}</div>
+      ${r.verdict === 'high' ? `<div class="card"><h3>What to do now</h3><ol class="steps">
+        <li>Stop all payments and do not share OTPs, Aadhaar, PAN or bank details.</li>
+        <li>If you already paid, call <b>1930</b> or file at <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a> immediately — banks can freeze recent transfers.</li>
+        <li><a href="/blacklist#report">Report it to the HireVerity blacklist</a> with your screenshots so others are warned.</li></ol></div>` : ''}
+      <div class="card"><h3>Is it a registered letter?</h3><p class="muted">Genuine employers on HireVerity issue letters with a Registry ID. <a href="/verify">Verify an ID or file →</a></p>
+      ${r.file_hash ? `<p class="hint">File SHA-256: <code>${esc(r.file_hash)}</code></p>` : ''}</div>
+      <div class="row" style="margin:16px 0 30px"><button class="btn ghost" id="again">Check another offer</button></div>`;
+    $('#copyLink')?.addEventListener('click', () => { navigator.clipboard.writeText(`${location.origin}/check?id=${r.id}`); toast('Link copied'); });
+    $('#again').onclick = () => { location.href = '/check'; };
+    $('#f').hidden = true; $('#samples').hidden = true;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#go'); btn.disabled = true; btn.textContent = 'Analysing… (live domain checks can take a few seconds)';
+    const v = (id) => $('#' + id).value;
+    try {
+      const r = await api('/api/checks', { body: {
+        company: v('company'), jobTitle: v('jobTitle'), website: v('website'), country: v('country'), compensation: v('compensation'), docId: v('docId'),
+        recruiterName: v('recruiterName'), recruiterEmail: v('recruiterEmail'), recruiterPhone: v('recruiterPhone'), channel: v('channel'), agencyLicence: v('agencyLicence'),
+        interview: radio('interview'), feeAsked: radio('feeAsked'), feeDetails: v('feeDetails'), urgency: radio('urgency'), visa: radio('visa'),
+        offerText: v('offerText'), candidateName: v('candidateName'), candidateEmail: v('candidateEmail'), file: filePayload, fileMeta,
+      } });
+      history.replaceState(null, '', `/check?id=${r.id}`);
+      render(r);
+    } catch (err) { toast(err.message, true); } finally { btn.disabled = false; btn.textContent = 'Run risk analysis'; }
+  };
+
+  if (HV.qs('id')) {
+    try { render(await api(`/api/checks/${encodeURIComponent(HV.qs('id'))}`)); } catch (e) { toast(e.message, true); }
+  }
+})();
+</script>
+</body>
+</html>

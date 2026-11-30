@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join free — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container" style="max-width:640px;margin-top:40px">
+  <div class="card">
+    <h2>Create your free account</h2>
+    <div class="tabs"><button class="tab active" data-role="candidate">I'm looking for a job</button><button class="tab" data-role="employer">I'm hiring</button></div>
+    <form id="f">
+      <div class="grid-2">
+        <div class="field"><label for="name">Full name <span class="req">*</span></label><input id="name" required></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" placeholder="+91"></div>
+      </div>
+      <div class="field"><label for="email"><span id="emailLabel">Email</span> <span class="req">*</span></label><input id="email" type="email" required>
+        <div class="hint" id="emailHint"></div></div>
+      <div class="grid-2">
+        <div class="field"><label for="password">Password <span class="req">*</span></label><input id="password" type="password" minlength="8" required><div class="hint">At least 8 characters.</div></div>
+        <div class="field"><label for="location">Preferred location</label><input id="location" placeholder="City, state or country"></div>
+      </div>
+      <div id="employerFields" hidden>
+        <div class="hr"></div>
+        <h3>Company details (for verification)</h3>
+        <div class="field"><label for="companyName">Registered company name <span class="req">*</span></label><input id="companyName"></div>
+        <div class="grid-2">
+          <div class="field"><label for="regType">Entity type</label><select id="regType">
+            <option>Private Limited (MCA/CIN)</option><option>LLP</option><option>Public Limited</option><option>GST-registered business</option>
+            <option>MSME / Udyam</option><option>DPIIT-recognised startup</option><option>Foreign / international entity</option><option>Recruitment agency (MEA RA licence)</option></select></div>
+          <div class="field"><label for="regId">CIN / GSTIN / LLPIN / RA no.</label><input id="regId" placeholder="e.g. U72900KA2019PTC123456"></div>
+        </div>
+        <div class="field"><label for="website">Company website</label><input id="website" type="url" placeholder="https://"></div>
+        <div class="field"><label for="companyDescription">About the company</label><textarea id="companyDescription" style="min-height:70px"></textarea></div>
+        <div class="alert info">Our team reviews your registration ID and email domain. Verified employers get a green badge, unlimited postings and can issue registry offer letters.</div>
+      </div>
+      <label class="check"><input type="checkbox" id="consent" required> I agree to the Terms &amp; Privacy Policy and consent to processing of my data under the DPDP Act 2023.</label>
+      <label class="check" style="margin-top:8px" id="alertsRow"><input type="checkbox" id="jobAlerts"> Send me weekly job alerts (one-click unsubscribe).</label>
+      <button class="btn lg" style="width:100%;margin-top:16px">Create account</button>
+    </form>
+    <p class="hint" style="margin-top:12px">Already have an account? <a href="/login">Log in</a></p>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+HV.shell('');
+let role = HV.qs('role') === 'employer' ? 'employer' : 'candidate';
+function setRole(r) {
+  role = r;
+  HV.$$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.role === r));
+  HV.$('#employerFields').hidden = r !== 'employer';
+  HV.$('#companyName').required = r === 'employer';
+  HV.$('#alertsRow').hidden = r === 'employer';
+  HV.$('#emailLabel').textContent = r === 'employer' ? 'Official work email' : 'Email';
+  HV.$('#emailHint').textContent = r === 'employer' ? 'Use your company domain (not Gmail/Yahoo) — it is matched against your company during verification.' : '';
+}
+HV.$$('.tab').forEach((t) => t.onclick = () => setRole(t.dataset.role));
+setRole(role);
+HV.$('#f').onsubmit = async (e) => {
+  e.preventDefault();
+  const v = (id) => HV.$('#' + id).value;
+  try {
+    await HV.api('/api/auth/register', { body: {
+      role, name: v('name'), phone: v('phone'), email: v('email'), password: v('password'), location: v('location'),
+      consent: HV.$('#consent').checked, jobAlerts: HV.$('#jobAlerts').checked,
+      companyName: v('companyName'), regType: v('regType'), regId: v('regId'), website: v('website'), companyDescription: v('companyDescription'),
+    } });
+    location.href = '/dashboard';
+  } catch (err) { HV.toast(err.message, true); }
+};
+</script>
+</body>
+</html>

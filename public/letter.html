@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offer Letter — HireVerity Registry</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .paper { background: #fff; color: #111; max-width: 800px; margin: 24px auto; padding: 48px; border-radius: 6px; box-shadow: var(--shadow); }
+  .paper .muted, .paper .hint { color: #555; }
+  .seal { display: flex; gap: 18px; align-items: center; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-top: 30px; background: #fafafa; }
+  .paper pre { white-space: pre-wrap; font-family: Georgia, serif; font-size: 15.5px; line-height: 1.7; }
+  @media (max-width: 600px) { .paper { padding: 22px; } .seal { flex-direction: column; align-items: flex-start; } }
+</style>
+</head>
+<body>
+<div class="container no-print" style="margin-top:20px"><div class="row between"><a href="/dashboard#offers">← Back</a><div class="row"><span id="statusBadge"></span><button class="btn" onclick="print()">Print / Save as PDF</button></div></div>
+  <div id="timeline"></div></div>
+<div class="paper" id="paper"><p>Loading…</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = HV;
+  await HV.shell('');
+  try {
+    const d = await api(`/api/offers/${encodeURIComponent(HV.qs('id'))}/letter`);
+    const o = d.offer;
+    $('#statusBadge').innerHTML = `<span class="badge ${o.status === 'active' ? 'ok' : 'bad'}">${esc(o.status)}</span>`;
+    $('#paper').innerHTML = `${o.status !== 'active' ? `<div class="alert bad">This letter is <b>${esc(o.status)}</b>${o.revoke_reason ? `: ${esc(o.revoke_reason)}` : ''}.</div>` : ''}
+      <pre>${esc(d.text)}</pre>
+      <div style="margin-top:14px;padding:12px;border:1px dashed #ccc;border-radius:8px"><b>Confidential compensation annexure</b> (visible only to the candidate and issuer)<br>Annual CTC: <b>${o.currency} ${Number(o.ctc || 0).toLocaleString('en-IN')}</b></div>
+      <div class="seal"><div id="qr"></div><div>
+        <b>HireVerity Registry seal</b><div>ID: <span class="mono">${esc(o.doc_id)}</span> · v${o.version}</div>
+        <div class="hint">SHA-256 content seal:<br><span class="mono">${esc(o.content_hash)}</span></div>
+        ${o.file_hash ? `<div class="hint">Sealed PDF SHA-256: <span class="mono">${esc(o.file_hash)}</span></div>` : ''}
+        <div class="hint">Scan the QR or visit ${esc(location.host)}/verify and enter the ID. Salary is never shown publicly.</div></div></div>`;
+    new QRCode($('#qr'), { text: location.origin + d.verify_url, width: 112, height: 112 });
+    $('#timeline').innerHTML = `<details style="margin-top:12px"><summary>Audit trail (${d.events.length} events)</summary>
+      <table>${d.events.map((e) => `<tr><td>${HV.date(e.created_at)}</td><td><b>${esc(e.type)}</b></td><td>${esc(e.detail || '')}</td></tr>`).join('')}</table></details>`;
+  } catch (e) { $('#paper').innerHTML = `<p>${esc(e.message)}</p>`; }
+})();
+</script>
+</body>
+</html>

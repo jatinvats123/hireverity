@@ -1,0 +1,17 @@
+{
+  "name": "hireverity",
+  "version": "1.0.0",
+  "description": "HireVerity - trusted hiring platform with offer scam checker, offer-letter registry and evidence-backed fraud blacklist",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "seed": "node --no-warnings server/seed.js --reset"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "express": "^4.22.3"
+  }
+}

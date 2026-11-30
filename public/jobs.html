@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find Jobs — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container page-head">
+  <h1 style="font-size:32px">Find jobs</h1>
+  <form class="searchbar" id="searchForm" style="max-width:none">
+    <input type="search" name="q" placeholder="Role, skill or company" aria-label="Keyword">
+    <input type="search" name="location" placeholder="City or Remote" aria-label="Location">
+    <button class="btn">Search</button>
+  </form>
+</div>
+<div class="container layout-side" style="margin-top:18px">
+  <aside class="card" id="filters">
+    <h3>Filters</h3>
+    <div class="field"><label for="work_mode">Work mode</label>
+      <select id="work_mode" name="work_mode"><option value="">Any</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></div>
+    <div class="field"><label for="job_type">Job type</label>
+      <select id="job_type" name="job_type"><option value="">Any</option><option value="full-time">Full-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="part-time">Part-time</option></select></div>
+    <div class="field"><label for="notice">Notice period I can serve</label>
+      <select id="notice" name="notice"><option value="any">Any</option><option value="immediate">Immediate joiner</option><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option></select></div>
+    <div class="field"><label for="max_exp">My experience (years)</label><input type="number" id="max_exp" name="max_exp" min="0" max="40" placeholder="e.g. 2"></div>
+    <div class="field"><label for="min_salary">Minimum salary (₹/year)</label>
+      <select id="min_salary" name="min_salary"><option value="">Any</option><option value="300000">3 LPA+</option><option value="600000">6 LPA+</option><option value="1000000">10 LPA+</option><option value="1500000">15 LPA+</option></select></div>
+    <div class="field"><label for="sort">Sort by</label><select id="sort" name="sort"><option value="">Newest</option><option value="salary">Highest salary</option></select></div>
+    <label class="check"><input type="checkbox" id="verified" name="verified" value="1"> Verified employers only</label>
+    <div class="hr"></div>
+    <p class="hint">🛡️ A real employer never asks you to pay. Got a suspicious offer? <a href="/check">Check it here</a>.</p>
+  </aside>
+  <main>
+    <div class="row between" style="margin-bottom:10px"><b id="count"></b><button class="btn ghost sm" id="reset">Reset filters</button></div>
+    <div id="results" class="stack"></div>
+  </main>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const user = await HV.shell('jobs');
+  const form = HV.$('#searchForm');
+  const fields = ['q', 'location', 'work_mode', 'job_type', 'notice', 'max_exp', 'min_salary', 'sort'];
+  const params = new URLSearchParams(location.search);
+  for (const f of fields) { const el = document.querySelector(`[name=${f}]`); if (el && params.get(f)) el.value = params.get(f); }
+  HV.$('#verified').checked = params.get('verified') === '1';
+
+  async function load() {
+    const p = new URLSearchParams();
+    for (const f of fields) { const v = document.querySelector(`[name=${f}]`).value; if (v && v !== 'any') p.set(f, v); }
+    if (HV.$('#verified').checked) p.set('verified', '1');
+    history.replaceState(null, '', `/jobs?${p}`);
+    const { jobs } = await HV.api(`/api/jobs?${p}`);
+    HV.$('#count').textContent = `${jobs.length} job${jobs.length === 1 ? '' : 's'} found`;
+    HV.$('#results').innerHTML = jobs.map((j) => `<div class="card"><div class="job">
+      <div class="logo-sq">${HV.esc(HV.initials(j.company_name))}</div>
+      <div style="flex:1">
+        <div class="row between"><a href="/job?id=${j.id}"><h3>${HV.esc(j.title)}</h3></a>
+          ${user?.role === 'candidate' ? `<button class="btn ghost sm" data-save="${j.id}">${j.saved ? '★ Saved' : '☆ Save'}</button>` : ''}</div>
+        <div>${HV.esc(j.company_name)} ${j.company_verified ? '<span class="badge ok">✓ Verified employer</span>' : '<span class="badge warn">Verification pending</span>'}</div>
+        <div class="job-meta"><span>📍 ${HV.esc(j.location || '—')}</span><span>🏢 ${HV.esc(j.work_mode)}</span><span>🕒 ${HV.esc(j.job_type)}</span>
+          <span>💰 ${HV.salaryRange(j.salary_min, j.salary_max)}</span><span>🎓 ${j.experience_min || 0}+ yrs</span>
+          <span>⏳ Notice: ${j.notice_period === 'any' ? 'any' : j.notice_period === 'immediate' ? 'immediate' : j.notice_period + ' days'}</span></div>
+        <div class="chips">${String(j.skills || '').split(',').filter(Boolean).slice(0, 6).map((s) => `<span class="badge">${HV.esc(s.trim())}</span>`).join('')}</div>
+        <div class="row between" style="margin-top:10px"><small class="muted">Posted ${HV.ago(j.created_at)} · ${j.applicants} applicant(s)</small><a class="btn sm" href="/job?id=${j.id}">View &amp; apply</a></div>
+      </div></div></div>`).join('') || '<div class="card empty">No jobs match these filters. Try removing some.</div>';
+    HV.$$('[data-save]').forEach((b) => b.onclick = async () => {
+      const r = await HV.api(`/api/jobs/${b.dataset.save}/save`, { method: 'POST' });
+      b.textContent = r.saved ? '★ Saved' : '☆ Save';
+    });
+  }
+  form.onsubmit = (e) => { e.preventDefault(); load(); };
+  HV.$$('#filters select, #filters input').forEach((el) => el.onchange = load);
+  HV.$('#reset').onclick = () => { fields.forEach((f) => { const el = document.querySelector(`[name=${f}]`); el.value = el.tagName === 'SELECT' ? el.options[0].value : ''; }); HV.$('#verified').checked = false; load(); };
+  load();
+})();
+</script>
+</body>
+</html>

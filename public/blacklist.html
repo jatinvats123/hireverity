@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraud Blacklist — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero" style="padding:44px 0 20px">
+  <div class="container">
+    <span class="eyebrow">Evidence-backed fraud blacklist</span>
+    <h1 style="font-size:clamp(28px,4vw,40px)">Search a recruiter, company, email, phone or UPI ID</h1>
+    <p class="lead">Only reports backed by evidence and checked by a moderator appear here. The reported party can dispute any listing.</p>
+    <form class="searchbar" id="sf"><input type="search" id="q" placeholder="e.g. hrjobs@ybl, +91 98765…, globalgulfjobs.co, “TCS Hiring Desk”"><button class="btn">Search</button></form>
+  </div>
+</section>
+<div class="container">
+  <div class="row between" style="margin:10px 0"><b id="count"></b><a class="btn" href="#report">Report a scam</a></div>
+  <div class="grid-2" id="results"></div>
+
+  <div class="grid-2" style="margin-top:40px;align-items:start">
+    <div class="card"><h3>How a report gets listed</h3><ol class="steps">
+      <li><b>Submit with evidence.</b> At least one file: screenshot, fake letter, payment receipt or chat export. Each file is fingerprinted (SHA-256) so it can't be swapped later.</li>
+      <li><b>Moderator review.</b> Evidence is checked against the identifiers. Reports without evidence are never published.</li>
+      <li><b>Corroboration.</b> Matching reports from other victims (same UPI, phone, email or domain) are linked and counted.</li>
+      <li><b>Right of reply.</b> Anyone named can dispute a listing; it is labelled “under dispute” and re-reviewed.</li>
+      <li><b>Automatic protection.</b> Every scam check is matched against the list, and letter templates from verified cases are used to spot reused scam letters.</li></ol>
+      <p class="hint">Your name and email are never published. Evidence files are visible to moderators only; the public sees their type and fingerprint.</p></div>
+
+    <form class="card" id="report"><h3>🚩 Report a job scam</h3>
+      <div class="grid-2"><div class="field"><label>Company name they used</label><input name="company"></div><div class="field"><label>Website / domain</label><input name="domain" placeholder="fakejobs.in"></div></div>
+      <div class="grid-2"><div class="field"><label>Email</label><input name="email" type="email"></div><div class="field"><label>Phone / WhatsApp</label><input name="phone"></div></div>
+      <div class="grid-2"><div class="field"><label>UPI ID / account they asked you to pay</label><input name="upi"></div><div class="field"><label>Person's name used</label><input name="person"></div></div>
+      <div class="grid-2"><div class="field"><label>Type of scam</label><select name="scamType">
+        <option>Advance-fee / laptop deposit</option><option>Fake offer letter / impersonation</option><option>Overseas job / visit-visa trafficking</option>
+        <option>Task / part-time job scam</option><option>Training or certification fee scam</option><option>Identity / document theft</option><option>Other</option></select></div>
+        <div class="field"><label>Amount lost (₹)</label><input name="amountLost" type="number" min="0" value="0"></div></div>
+      <div class="field"><label>What happened? <span class="req">*</span></label><textarea name="description" required minlength="40" placeholder="Timeline, what they promised, what they asked for…"></textarea></div>
+      <div class="field"><label>Offer letter / message text (optional)</label><textarea name="offerText" style="min-height:80px" placeholder="Pasting the text lets us detect the same scam template when others check their offers."></textarea></div>
+      <div class="field"><label>Evidence files <span class="req">*</span></label>
+        <div id="evList"></div><button type="button" class="btn ghost sm" id="addEv">+ Add evidence file</button>
+        <div class="hint">PNG, JPG, PDF or TXT, max 10 MB each, up to 6. Blur your own Aadhaar/PAN/bank numbers.</div></div>
+      <div class="grid-2"><div class="field"><label>Your name <span class="req">*</span></label><input name="reporterName" required></div><div class="field"><label>Your email <span class="req">*</span></label><input name="reporterEmail" type="email" required></div></div>
+      <label class="check"><input type="checkbox" name="declaration" required> I declare this report is true to my knowledge and the evidence is genuine. False reports may be removed and reported.</label>
+      <button class="btn" style="margin-top:14px">Submit for review</button>
+      <p class="hint">Also report to <a href="https://cybercrime.gov.in" target="_blank" rel="noopener">cybercrime.gov.in</a> or call 1930 — especially if you paid in the last 24 hours.</p>
+    </form>
+  </div>
+</div>
+
+<div class="modal-bg" id="m"><div class="modal"><div class="row between"><h3 id="mTitle"></h3><button class="x" data-close>×</button></div><div id="mBody" style="margin-top:12px"></div></div></div>
+
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc, toast } = HV;
+  await HV.shell('blacklist');
+  const card = (r) => `<div class="card">
+    <div class="row between"><b style="font-size:16px">${esc(r.company || r.email || r.phone || r.upi)}</b>
+      <span class="row" style="gap:4px">${r.status === 'disputed' ? '<span class="badge warn">Under dispute</span>' : '<span class="badge bad">Verified scam</span>'}<span class="badge mono">${r.id}</span></span></div>
+    <div class="hint">${esc(r.scam_type)} · verified ${HV.date(r.verified_at)}</div>
+    <div class="chips" style="margin:8px 0">${[['📧', r.email], ['🌐', r.domain], ['📞', r.phone], ['💳', r.upi], ['👤', r.person]].filter(([, v]) => v).map(([i, v]) => `<span class="badge">${i} ${esc(v)}</span>`).join('')}</div>
+    <p class="muted" style="font-size:14px">${esc(r.description)}${r.description.length >= 220 ? '…' : ''}</p>
+    <div class="row between"><small>📎 ${r.evidence.length} evidence file(s) · 🔗 ${r.corroborating_reports} corroborating report(s)${r.amount_lost ? ` · ₹${r.amount_lost.toLocaleString('en-IN')} lost` : ''}</small>
+      <button class="btn ghost sm" data-open="${r.id}">Details</button></div></div>`;
+
+  async function search() {
+    const q = $('#q').value.trim();
+    const { results } = await api(`/api/blacklist${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+    $('#count').textContent = q ? `${results.length} match(es) for “${q}”` : `${results.length} verified case(s)`;
+    $('#results').innerHTML = results.map(card).join('') || `<div class="card empty" style="grid-column:1/-1">No verified reports match. That's not a guarantee — <a href="/check">run a full scam check</a>.</div>`;
+    $$('[data-open]').forEach((b) => b.onclick = () => open(b.dataset.open));
+  }
+  async function open(id) {
+    try {
+      const r = await api(`/api/blacklist/${encodeURIComponent(id)}`);
+      $('#mTitle').textContent = `${r.id} · ${r.company || r.email || ''}`;
+      $('#mBody').innerHTML = `${r.dispute_open ? '<div class="alert warn">This listing is under dispute and being re-reviewed.</div>' : ''}
+        <table><tr><th>Type</th><td>${esc(r.scam_type)}</td></tr><tr><th>Identifiers</th><td>${[r.company, r.domain, r.email, r.phone, r.upi, r.person].filter(Boolean).map(esc).join('<br>')}</td></tr>
+        <tr><th>Reported loss</th><td>₹${(r.amount_lost || 0).toLocaleString('en-IN')}</td></tr><tr><th>Verified</th><td>${HV.date(r.verified_at)}</td></tr>
+        <tr><th>Corroboration</th><td>${r.corroborating_reports} other verified report(s) share an identifier</td></tr></table>
+        <h4 style="margin-top:14px">Victim's account</h4><p style="white-space:pre-wrap">${esc(r.description)}</p>
+        <h4>Evidence (reviewed by moderators)</h4><table>${r.evidence.map((e) => `<tr><td>${esc(e.kind)}</td><td>${esc(e.mime)} · ${(e.size / 1024).toFixed(1)} KB</td><td class="mono">${esc(e.sha256.slice(0, 20))}…</td></tr>`).join('')}</table>
+        <details style="margin-top:14px"><summary>Are you named in this report? Dispute it</summary>
+          <form id="df" style="margin-top:10px"><div class="grid-2"><div class="field"><label>Your name</label><input name="name" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div></div>
+          <div class="field"><label>Statement (with proof such as registration, refunds, official contact)</label><textarea name="statement" required minlength="40"></textarea></div>
+          <button class="btn">Submit dispute</button></form></details>`;
+      HV.openModal('m');
+      $('#df').onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api(`/api/blacklist/${r.id}/dispute`, { body: Object.fromEntries(new FormData(e.target)) }); toast('Dispute submitted for review'); HV.closeModal('m'); search(); }
+        catch (err) { toast(err.message, true); }
+      };
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // evidence rows
+  const addEv = () => {
+    if ($$('.ev-row').length >= 6) return;
+    $('#evList').insertAdjacentHTML('beforeend', `<div class="row ev-row" style="margin-bottom:6px"><select style="width:170px"><option value="screenshot">Screenshot</option><option value="offer_letter">Offer letter</option><option value="payment_proof">Payment receipt</option><option value="chat">Chat export</option><option value="other">Other</option></select><input type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt" style="flex:1"></div>`);
+  };
+  addEv();
+  $('#addEv').onclick = addEv;
+
+  $('#report').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    body.declaration = e.target.declaration.checked;
+    try {
+      body.evidence = [];
+      for (const row of $$('.ev-row')) {
+        const f = row.querySelector('input').files[0];
+        if (f) body.evidence.push({ ...(await HV.fileToPayload(f)), kind: row.querySelector('select').value });
+      }
+      const r = await api('/api/blacklist/reports', { body });
+      e.target.reset(); $('#evList').innerHTML = ''; addEv();
+      toast(`Report ${r.id} submitted. Moderators will review the evidence.`);
+    } catch (err) { toast(err.message, true); }
+  };
+
+  $('#sf').onsubmit = (e) => { e.preventDefault(); search(); };
+  if (HV.qs('q')) $('#q').value = HV.qs('q');
+  await search();
+  if (HV.qs('id')) open(HV.qs('id'));
+})();
+</script>
+</body>
+</html>

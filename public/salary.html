@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salary Insights &amp; Sharing — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero" style="padding:44px 0 20px"><div class="container narrow">
+  <span class="eyebrow">Candidate-controlled salary sharing</span>
+  <h1 style="font-size:clamp(28px,4vw,40px)">Your salary is yours to share — or not.</h1>
+  <p class="lead">Registered offers never show salary publicly. You decide who sees what, for how long and how many times, and you see every view.</p>
+</div></section>
+<div class="container narrow">
+  <div class="grid-3">
+    <div class="card"><h3>🔒 Private by default</h3><p class="muted">Public verification shows the role and employer, not your CTC.</p></div>
+    <div class="card"><h3>🎚️ You pick the detail</h3><p class="muted">Employment-only, a salary band (e.g. 10–15 LPA) or the exact figure.</p></div>
+    <div class="card"><h3>⏱️ Expiring, logged links</h3><p class="muted">Set expiry and view limits. Revoke any time. See when it was opened.</p></div>
+  </div>
+  <div class="card"><h3>Who uses share links?</h3>
+    <ul class="feature-list"><li>Banks &amp; NBFCs — loan / credit-card income proof before your first payslip</li><li>Landlords &amp; rental platforms — proof of income</li>
+      <li>Background-verification agencies — confirm the offer without seeing salary</li><li>Embassies — employment confirmation for visas</li><li>Your next employer — prove a competing offer, at the detail you choose</li></ul>
+    <a class="btn" href="/dashboard#offers">Manage my share links</a></div>
+
+  <div class="card"><div class="row between"><h3 style="margin:0">📊 Anonymous salary benchmarks</h3>
+    <form id="bf" class="row"><input type="search" id="bq" placeholder="Filter by role"><button class="btn sm">Go</button></form></div>
+    <p class="hint">Built only from registered offers whose candidates opted in. A role appears only when 3+ offers exist, so no one can be identified.</p>
+    <div id="bench"></div></div>
+
+  <div class="card"><h3>For employers you apply to</h3><p class="muted">In your profile you can show your expected salary as hidden, a band, or exact. Employers only see it after you apply — never in search.</p><a href="/dashboard#profile">Set salary visibility →</a></div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = HV;
+  await HV.shell('salary');
+  async function load() {
+    const { benchmarks } = await api(`/api/salary/benchmarks?q=${encodeURIComponent($('#bq').value)}`);
+    const max = Math.max(...benchmarks.map((b) => b.p75), 1);
+    $('#bench').innerHTML = benchmarks.length ? `<table><tr><th>Role</th><th>Samples</th><th>25th</th><th>Median</th><th>75th</th><th style="width:30%"></th></tr>
+      ${benchmarks.map((b) => `<tr><td style="text-transform:capitalize"><b>${esc(b.role)}</b></td><td>${b.samples}</td><td>${HV.lpa(b.p25)}</td><td><b>${HV.lpa(b.median)}</b></td><td>${HV.lpa(b.p75)}</td>
+        <td><div style="position:relative;height:10px;background:var(--surface-2);border-radius:99px"><div style="position:absolute;left:${(b.p25 / max) * 100}%;width:${((b.p75 - b.p25) / max) * 100}%;height:100%;background:var(--brand);border-radius:99px;opacity:.6"></div>
+        <div style="position:absolute;left:${(b.median / max) * 100}%;width:3px;height:16px;top:-3px;background:var(--brand)"></div></div></td></tr>`).join('')}</table>`
+      : '<div class="empty">Not enough opted-in data for this role yet.</div>';
+  }
+  $('#bf').onsubmit = (e) => { e.preventDefault(); load(); };
+  load();
+})();
+</script>
+</body>
+</html>

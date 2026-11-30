@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HireVerity — Jobs you can trust</title>
+<meta name="description" content="Find verified jobs, check job offers for scams, and verify offer letters on a tamper-evident registry.">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero">
+  <div class="container">
+    <span class="eyebrow">Verified hiring · Zero fees for candidates</span>
+    <h1>Find real jobs.<br>Verify every offer.</h1>
+    <p class="lead">One platform for job seekers and employers — with a built-in scam checker, a tamper-evident offer-letter registry and an evidence-backed fraud blacklist.</p>
+    <form class="searchbar" action="/jobs">
+      <input type="search" name="q" placeholder="Role, skill or company" aria-label="Role, skill or company">
+      <input type="search" name="location" placeholder="City or Remote" aria-label="Location">
+      <button class="btn">Search jobs</button>
+    </form>
+    <div class="chips" style="margin-top:14px">
+      <a class="chip" href="/jobs?q=node">Node.js</a><a class="chip" href="/jobs?work_mode=remote">Remote</a><a class="chip" href="/jobs?q=data">Data Analyst</a>
+      <a class="chip" href="/jobs?job_type=internship">Internships</a><a class="chip" href="/jobs?notice=immediate">Immediate joiners</a><a class="chip" href="/jobs?verified=1">Verified employers only</a>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <span class="eyebrow">Three products, one trust layer</span>
+    <h2>Everything between “I applied” and “I joined”.</h2>
+    <div class="grid-3" style="margin-top:22px">
+      <div class="card product">
+        <div class="icon">💼</div><h3>HireVerity Careers</h3>
+        <p>Jobs from employers whose CIN/GSTIN we've checked. Apply with explicit consent; your contact stays hidden until you're invited to interview.</p>
+        <ul class="feature-list"><li>Smart filters: mode, notice period, salary, experience</li><li>Knock-out questions &amp; fit score</li><li>Employer Kanban pipeline</li></ul>
+        <a class="btn ghost" href="/jobs">Browse jobs →</a>
+      </div>
+      <div class="card product">
+        <div class="icon">🛡️</div><h3>Verity Check</h3>
+        <p>Paste or upload any offer. Over 20 checks across domain, documents, payments, law, the blacklist and reused-letter detection, each with a plain explanation.</p>
+        <ul class="feature-list"><li>Live domain-age &amp; mail-server checks</li><li>Duplicate / reused offer detection</li><li>Cross-checked against the fraud blacklist</li></ul>
+        <a class="btn ghost" href="/check">Check an offer →</a>
+      </div>
+      <div class="card product">
+        <div class="icon">🔏</div><h3>Verity Registry</h3>
+        <p>Verified employers issue offer letters with a unique ID, a SHA-256 seal and a QR code. Anyone can verify them, but only you decide who sees your salary.</p>
+        <ul class="feature-list"><li>Active / superseded / revoked status</li><li>Candidate-controlled salary sharing</li><li>Accept or decline from your dashboard</li></ul>
+        <a class="btn ghost" href="/verify">Verify a letter →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+  <div class="container grid-2" style="align-items:center;gap:40px">
+    <div>
+      <span class="eyebrow">Evidence-backed fraud blacklist</span>
+      <h2>Scammers reuse the same letters, numbers and UPI IDs. We remember them.</h2>
+      <p class="muted">Victims submit reports with screenshots, receipts and chats. Moderators verify the evidence before anything is listed, and the reported party can dispute it. Every scam check is matched against the list automatically.</p>
+      <div class="row"><a class="btn" href="/blacklist">Search the blacklist</a><a class="btn ghost" href="/blacklist#report">Report a scam</a></div>
+    </div>
+    <div class="card" id="blPreview"><p class="muted">Loading recent verified cases…</p></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="row between"><div><span class="eyebrow">Fresh openings</span><h2>Latest jobs</h2></div><a class="btn ghost" href="/jobs">All jobs →</a></div>
+    <div class="grid-3" id="latestJobs" style="margin-top:16px"></div>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container grid-3">
+    <div class="card"><h3>🧑‍🎓 For candidates</h3><p class="muted">Free profile, ATS resume check, salary insights, offer verification and scam protection. You never pay a fee.</p><a href="/register">Create free profile →</a></div>
+    <div class="card"><h3>🏢 For employers</h3><p class="muted">Post jobs free, screen with knock-out questions, run a pipeline and issue tamper-evident offers that candidates trust.</p><a href="/register?role=employer">Start hiring →</a></div>
+    <div class="card"><h3>🏦 For banks, BGV &amp; embassies</h3><p class="muted">Verify any registered offer in seconds by ID or QR. You see salary only if the candidate shares a link with you.</p><a href="/verify">Verify a document →</a></div>
+  </div>
+</section>
+
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  await HV.shell('');
+  const s = await HV.api('/api/stats');
+  HV.$('#stats').innerHTML = [
+    [s.jobs, 'open jobs'], [s.verified_employers, 'verified employers'], [s.offers_registered, 'offers on registry'], [s.checks_run, 'offers checked'],
+  ].map(([n, l]) => `<div class="stat"><b>${n.toLocaleString('en-IN')}</b><span>${l}</span></div>`).join('');
+
+  const { jobs } = await HV.api('/api/jobs');
+  HV.$('#latestJobs').innerHTML = jobs.slice(0, 6).map((j) => `<a class="card" href="/job?id=${j.id}" style="color:inherit;text-decoration:none">
+    <div class="job"><div class="logo-sq">${HV.esc(HV.initials(j.company_name))}</div><div>
+    <h3>${HV.esc(j.title)}</h3><div class="muted">${HV.esc(j.company_name)} ${j.company_verified ? '<span class="badge ok">✓ Verified</span>' : '<span class="badge warn">Unverified</span>'}</div>
+    <div class="job-meta"><span>📍 ${HV.esc(j.location)}</span><span>${HV.esc(j.work_mode)}</span><span>${HV.salaryRange(j.salary_min, j.salary_max)}</span></div></div></div></a>`).join('') || '<p class="muted">No jobs yet.</p>';
+
+  const { results } = await HV.api('/api/blacklist');
+  HV.$('#blPreview').innerHTML = `<h3>Recently verified cases</h3>` + (results.slice(0, 4).map((r) => `<div class="row between" style="padding:10px 0;border-top:1px solid var(--line)">
+    <div><b>${HV.esc(r.company || r.email || r.phone)}</b><div class="hint">${HV.esc(r.scam_type)} · ${r.evidence.length} evidence file(s)</div></div>
+    <a class="badge bad" href="/blacklist?id=${r.id}">${r.id}</a></div>`).join('') || '<p class="muted">No cases yet.</p>')
+    + `<p class="hint" style="margin-top:10px">₹${s.money_reported_lost.toLocaleString('en-IN')} reported lost across ${s.blacklisted} verified cases.</p>`;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job details — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container layout-side" style="grid-template-columns:1fr 320px;margin-top:30px" id="wrap">
+  <main id="main"><div class="card empty">Loading…</div></main>
+  <aside id="side"></aside>
+</div>
+
+<div class="modal-bg" id="applyModal"><div class="modal">
+  <div class="row between"><h3>Apply with consent</h3><button class="x" data-close>×</button></div>
+  <p class="muted" id="applyFor"></p>
+  <div class="alert info"><b>What the employer will see:</b> your name, headline, skills, experience, location, notice period and resume text.
+    Your email and phone stay <b>masked until they move you to the interview stage</b>. Your expected salary follows the visibility you chose in your profile.</div>
+  <div id="knockout"></div>
+  <label class="check"><input type="checkbox" id="consent"> I consent to share my profile with this employer for this job (DPDP Act 2023). I can withdraw my application any time.</label>
+  <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="confirmApply">Confirm &amp; submit</button></div>
+</div></div>
+
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const user = await HV.shell('jobs');
+  const id = HV.qs('id');
+  let data;
+  try { data = await HV.api(`/api/jobs/${id}`); } catch (e) { HV.$('#main').innerHTML = `<div class="card empty">${HV.esc(e.message)}</div>`; return; }
+  const j = data.job;
+  document.title = `${j.title} at ${j.company_name} — HireVerity`;
+  HV.$('#main').innerHTML = `<div class="card">
+    <div class="job"><div class="logo-sq">${HV.esc(HV.initials(j.company_name))}</div><div style="flex:1">
+      <h1 style="font-size:26px;margin-bottom:4px">${HV.esc(j.title)}</h1>
+      <div>${HV.esc(j.company_name)} ${j.company_verified ? '<span class="badge ok">✓ Verified employer</span>' : '<span class="badge warn">Verification pending</span>'} ${j.status === 'closed' ? '<span class="badge bad">Closed</span>' : ''}</div>
+      <div class="job-meta"><span>📍 ${HV.esc(j.location)}</span><span>🏢 ${HV.esc(j.work_mode)}</span><span>🕒 ${HV.esc(j.job_type)}</span>
+        <span>💰 ${HV.salaryRange(j.salary_min, j.salary_max)}</span><span>🎓 ${j.experience_min}+ yrs</span><span>Posted ${HV.ago(j.created_at)}</span></div>
+    </div></div>
+    <div class="hr"></div>
+    <h3>About the role</h3><div style="white-space:pre-wrap">${HV.esc(j.description)}</div>
+    <h3 style="margin-top:18px">Skills</h3><div class="chips">${String(j.skills || '').split(',').filter(Boolean).map((s) => `<span class="badge brand">${HV.esc(s.trim())}</span>`).join('')}</div>
+    ${j.knockout.length ? `<h3 style="margin-top:18px">Screening questions</h3><ul>${j.knockout.map((k) => `<li>${HV.esc(k.q)}</li>`).join('')}</ul>` : ''}
+    ${j.company_description ? `<div class="hr"></div><h3>About ${HV.esc(j.company_name)}</h3><p class="muted">${HV.esc(j.company_description)}</p>` : ''}
+  </div>`;
+
+  let applyBox;
+  if (data.applied) applyBox = `<div class="alert ok">You applied ${HV.ago(data.applied.created_at)}. Status: <b>${HV.esc(data.applied.status)}</b>. <a href="/dashboard">Track it →</a></div>`;
+  else if (j.status === 'closed') applyBox = '<div class="alert warn">This job is closed.</div>';
+  else if (!user) applyBox = `<a class="btn lg" style="width:100%" href="/login?next=${encodeURIComponent(location.pathname + location.search)}">Log in to apply</a><p class="hint" style="text-align:center">Free for candidates. Always.</p>`;
+  else if (user.role !== 'candidate') applyBox = '<div class="alert info">Log in with a candidate account to apply.</div>';
+  else applyBox = '<button class="btn lg" style="width:100%" id="applyBtn">Apply now</button><p class="hint" style="text-align:center">Free. You will review what is shared first.</p>';
+
+  HV.$('#side').innerHTML = `<div class="card">${applyBox}</div>
+    <div class="card"><h3>🛡️ Hiring safety</h3>
+      <ul class="feature-list"><li>No fee is ever charged to apply or join</li><li>Official contact domain: <b>@${HV.esc(j.company_domain || '—')}</b></li><li>Real offers come with a Verity Registry ID</li></ul>
+      <a class="btn ghost sm" href="/check?company=${encodeURIComponent(j.company_name)}">Check an offer from this company</a></div>
+    ${data.similar.length ? `<div class="card"><h3>Similar jobs</h3>${data.similar.map((s) => `<div style="padding:6px 0"><a href="/job?id=${s.id}">${HV.esc(s.title)}</a><div class="hint">${HV.esc(s.company_name)} · ${HV.esc(s.location)}</div></div>`).join('')}</div>` : ''}`;
+
+  HV.$('#applyBtn')?.addEventListener('click', () => {
+    HV.$('#applyFor').textContent = `${j.title} · ${j.company_name}`;
+    HV.$('#knockout').innerHTML = j.knockout.map((k, i) => `<div class="field"><label>${HV.esc(k.q)}</label>
+      <div class="row"><label class="radio"><input type="radio" name="ko${i}" value="yes" checked> Yes</label><label class="radio"><input type="radio" name="ko${i}" value="no"> No</label></div></div>`).join('');
+    HV.openModal('applyModal');
+  });
+  HV.$('#confirmApply').onclick = async () => {
+    if (!HV.$('#consent').checked) return HV.toast('Please tick the consent box.', true);
+    const answers = j.knockout.map((_, i) => document.querySelector(`input[name=ko${i}]:checked`).value);
+    try { await HV.api(`/api/jobs/${j.id}/apply`, { body: { consent: true, answers } }); HV.toast('Application submitted!'); setTimeout(() => location.reload(), 800); }
+    catch (e) { HV.toast(e.message, true); }
+  };
+})();
+</script>
+</body>
+</html>

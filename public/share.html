@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shared Offer Details — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container narrow" style="margin-top:36px">
+  <span class="eyebrow">Candidate-controlled share</span>
+  <h1 style="font-size:30px">Offer &amp; salary confirmation</h1>
+  <div id="out"><div class="card">Loading…</div></div>
+  <p class="hint">This link was created by the candidate, shows only what they chose, expires automatically and every view is logged and visible to them.</p>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = HV;
+  await HV.shell('');
+  const r = await api(`/api/share/${encodeURIComponent(HV.qs('t') || '')}`);
+  if (!r.valid) { $('#out').innerHTML = `<div class="verdict high"><h2>Link not available</h2><p style="margin:8px 0 0">${esc(r.reason)}</p></div>`; return; }
+  const o = r.offer;
+  $('#out').innerHTML = `<div class="verdict ${o.status === 'active' ? 'lower' : 'high'}" style="margin-bottom:16px"><h2>${o.status === 'active' ? '✅ Registered offer — active' : `⛔ Offer ${esc(o.status)}`}</h2>
+    <p style="margin:6px 0 0">Shared with <b>${esc(r.recipient)}</b>${r.purpose ? ` for “${esc(r.purpose)}”` : ''} · valid until ${HV.date(r.expires_at)}</p></div>
+    <div class="card"><table>
+      <tr><th>Candidate</th><td>${esc(o.candidate)}</td></tr>
+      <tr><th>Employer</th><td>${esc(o.employer)} ${o.employer_verified ? '<span class="badge ok">✓ Verified employer</span>' : ''}</td></tr>
+      <tr><th>Designation</th><td>${esc(o.designation)}</td></tr>
+      <tr><th>Issued / joining</th><td>${HV.date(o.issue_date)} · ${esc(o.joining_date || '—')}</td></tr>
+      <tr><th>Candidate accepted?</th><td>${esc(o.candidate_response)}</td></tr>
+      <tr><th>Compensation</th><td><b style="font-size:18px">${esc(r.salary)}</b><div class="hint">${{ exact: 'Exact annual CTC', band: 'Salary band chosen by the candidate', confirm: 'Candidate chose not to share salary' }[r.mode]}</div></td></tr>
+      <tr><th>Registry ID</th><td><a class="mono" href="/verify?id=${esc(o.doc_id)}">${esc(o.doc_id)}</a></td></tr></table></div>`;
+})();
+</script>
+</body>
+</html>

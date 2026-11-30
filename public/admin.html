@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container page-head">
+  <span class="eyebrow">Moderation console</span><h1 style="font-size:30px">Admin</h1>
+  <div class="stats" id="stats" style="margin:10px 0 20px"></div>
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-k="companies">Employer verification</button><button class="tab" data-k="reports">Blacklist reports</button>
+    <button class="tab" data-k="disputes">Disputes</button><button class="tab" data-k="checks">Recent checks</button><button class="tab" data-k="grievances">Grievances</button>
+  </div>
+  <div id="panel"></div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc, toast } = HV;
+  const user = await HV.shell('');
+  if (!user || user.role !== 'admin') { location.href = '/login?next=/admin'; return; }
+  let ov; let tab = 'companies';
+  async function stats() {
+    ov = await api('/api/admin/overview');
+    $('#stats').innerHTML = [[ov.pending_companies, 'employers to verify'], [ov.pending_reports, 'reports to review'], [ov.open_disputes, 'open disputes'], [ov.open_grievances, 'open grievances']]
+      .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  }
+  const badge = (s) => `<span class="badge ${{ verified: 'ok', pending: 'warn', rejected: 'bad', disputed: 'warn', removed: 'bad', open: 'warn', upheld: 'ok', resolved: 'ok', high: 'bad', review: 'warn', lower: 'ok' }[s] || ''}">${esc(s)}</span>`;
+
+  async function companies() {
+    const { companies } = await api('/api/admin/companies');
+    $('#panel').innerHTML = `<div class="card table-wrap"><table><tr><th>Company</th><th>Registration</th><th>Owner / domain</th><th>Status</th><th>Action</th></tr>
+      ${companies.map((c) => `<tr><td><b>${esc(c.name)}</b><div class="hint">${esc(c.website || '')}</div></td>
+      <td>${esc(c.reg_type || '—')}<div class="mono">${esc(c.reg_id || '—')}</div>
+        ${c.reg_id ? `<a class="hint" href="https://www.mca.gov.in/content/mca/global/en/mca/master-data/MDS.html" target="_blank" rel="noopener">Look up on MCA ↗</a>` : ''}</td>
+      <td>${esc(c.owner_name || '')}<div class="hint">${esc(c.owner_email || '')}</div><div class="hint">@${esc(c.email_domain || '')}</div></td>
+      <td>${badge(c.status)}${c.admin_note ? `<div class="hint">${esc(c.admin_note)}</div>` : ''}</td>
+      <td class="row" style="gap:4px"><button class="btn ok sm" data-c="${c.id}" data-s="verified">Verify</button><button class="btn danger sm" data-c="${c.id}" data-s="rejected">Reject</button></td></tr>`).join('')}</table>
+      <p class="hint">Checklist: registration ID format and lookup on MCA / GST portal · email domain matches website · domain age · no blacklist matches.</p></div>`;
+    $$('[data-c]').forEach((b) => b.onclick = async () => {
+      const note = b.dataset.s === 'rejected' ? prompt('Reason shown to the employer:') : '';
+      if (b.dataset.s === 'rejected' && !note) return;
+      await api(`/api/admin/companies/${b.dataset.c}`, { body: { status: b.dataset.s, note } }); toast('Updated'); refresh();
+    });
+  }
+
+  let rstatus = 'pending';
+  async function reports() {
+    const { reports } = await api(`/api/admin/reports?status=${rstatus}`);
+    $('#panel').innerHTML = `<div class="row" style="margin-bottom:12px">${['pending', 'verified', 'disputed', 'rejected', 'removed'].map((s) => `<button class="btn ${s === rstatus ? '' : 'ghost'} sm" data-rs="${s}">${s}</button>`).join('')}</div>`
+      + (reports.map((r) => `<div class="card"><div class="row between"><b>${esc(r.public_id)} · ${esc(r.entity_company || r.entity_email || r.entity_phone || '')}</b>${badge(r.status)}</div>
+        <div class="hint">${esc(r.scam_type)} · ₹${(r.amount_lost || 0).toLocaleString('en-IN')} · by ${esc(r.reporter_name)} (${esc(r.reporter_email)}) · ${HV.date(r.created_at)} · 🔗 ${r.corroborating_reports} corroborating</div>
+        <div class="chips" style="margin:8px 0">${[r.entity_domain, r.entity_email, r.entity_phone, r.entity_upi, r.entity_person].filter(Boolean).map((v) => `<span class="badge">${esc(v)}</span>`).join('')}</div>
+        <p style="white-space:pre-wrap">${esc(r.description)}</p>
+        ${r.offer_text ? `<details><summary>Offer text</summary><p style="white-space:pre-wrap">${esc(r.offer_text)}</p></details>` : ''}
+        <h4 style="margin-top:10px">Evidence</h4>${r.evidence.map((e) => `<div><a href="/api/admin/evidence/${e.id}" target="_blank" rel="noopener">${esc(e.kind)} · ${esc(e.filename)}</a> <span class="hint mono">${esc(e.sha256.slice(0, 16))}…</span></div>`).join('') || '<p class="muted">No evidence.</p>'}
+        ${r.disputes.length ? `<h4 style="margin-top:10px">Disputes</h4>${r.disputes.map((d) => `<div class="alert warn">${badge(d.status)} <b>${esc(d.name)}</b> (${esc(d.email)}): ${esc(d.statement)}</div>`).join('')}` : ''}
+        <div class="row" style="margin-top:12px"><button class="btn ok sm" data-r="${r.id}" data-s="verified">Verify &amp; publish</button><button class="btn ghost sm" data-r="${r.id}" data-s="rejected">Reject</button><button class="btn danger sm" data-r="${r.id}" data-s="removed">Remove</button></div></div>`).join('')
+        || '<div class="card empty">Nothing here.</div>');
+    $$('[data-rs]').forEach((b) => b.onclick = () => { rstatus = b.dataset.rs; reports(); });
+    $$('[data-r]').forEach((b) => b.onclick = async () => {
+      const note = b.dataset.s !== 'verified' ? prompt('Moderator note:') ?? '' : '';
+      try { await api(`/api/admin/reports/${b.dataset.r}`, { body: { status: b.dataset.s, note } }); toast('Updated'); refresh(); } catch (e) { toast(e.message, true); }
+    });
+  }
+
+  async function disputes() {
+    const { reports } = await api('/api/admin/reports?status=disputed');
+    const items = reports.flatMap((r) => r.disputes.filter((d) => d.status === 'open').map((d) => ({ d, r })));
+    $('#panel').innerHTML = items.map(({ d, r }) => `<div class="card"><b>Dispute on ${esc(r.public_id)}</b> (${esc(r.entity_company || r.entity_email || '')})
+      <p class="hint">By ${esc(d.name)} · ${esc(d.email)} · ${HV.date(d.created_at)}</p><p style="white-space:pre-wrap">${esc(d.statement)}</p>
+      <details><summary>Original report</summary><p>${esc(r.description)}</p></details>
+      <div class="row" style="margin-top:10px"><button class="btn ok sm" data-d="${d.id}" data-s="upheld">Uphold → remove listing</button><button class="btn ghost sm" data-d="${d.id}" data-s="rejected">Reject → keep listed</button></div></div>`).join('')
+      || '<div class="card empty">No open disputes.</div>';
+    $$('[data-d]').forEach((b) => b.onclick = async () => { await api(`/api/admin/disputes/${b.dataset.d}`, { body: { status: b.dataset.s, note: prompt('Note:') || '' } }); toast('Done'); refresh(); });
+  }
+
+  async function checks() {
+    $('#panel').innerHTML = `<div class="card"><div class="row" style="margin-bottom:10px">${ov.verdicts.map((v) => `${badge(v.verdict)} ${v.n}`).join(' · ')}</div>
+      <table><tr><th>Report</th><th>Company</th><th>Verdict</th><th>Score</th><th>When</th></tr>${ov.recent_checks.map((c) => `<tr><td><a href="/check?id=${c.public_id}">${c.public_id}</a></td><td>${esc(c.company_name || '')}</td><td>${badge(c.verdict)}</td><td>${c.score}</td><td>${HV.ago(c.created_at)}</td></tr>`).join('')}</table></div>`;
+  }
+
+  async function grievances() {
+    const { grievances } = await api('/api/admin/grievances');
+    $('#panel').innerHTML = `<div class="card table-wrap"><table><tr><th>Ticket</th><th>Category</th><th>From</th><th>Description</th><th>Status</th></tr>
+      ${grievances.map((g) => `<tr><td class="mono">${esc(g.ticket)}<div class="hint">${HV.date(g.created_at)}</div></td><td>${esc(g.category)}</td><td>${esc(g.name)}<div class="hint">${esc(g.email)}</div></td>
+        <td>${esc(g.description)}</td><td><select data-g="${g.id}">${['open', 'in_progress', 'resolved'].map((s) => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`;
+    $$('[data-g]').forEach((s) => s.onchange = async () => { await api(`/api/admin/grievances/${s.dataset.g}`, { body: { status: s.value } }); toast('Updated'); stats(); });
+  }
+
+  const fns = { companies, reports, disputes, checks, grievances };
+  async function refresh() { await stats(); await fns[tab](); }
+  $$('#tabs .tab').forEach((t) => t.onclick = () => { tab = t.dataset.k; $$('#tabs .tab').forEach((x) => x.classList.toggle('active', x === t)); refresh(); });
+  refresh();
+})();
+</script>
+</body>
+</html>

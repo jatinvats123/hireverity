@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify an Offer Letter — HireVerity Registry</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero" style="padding:44px 0 20px">
+  <div class="container narrow">
+    <span class="eyebrow">Verity Registry · tamper-evident offer letters</span>
+    <h1 style="font-size:clamp(28px,4vw,40px)">Is this offer letter authentic?</h1>
+    <p class="lead">Enter the Registry ID printed on the letter (or scan its QR code), or upload the file to compare its SHA-256 fingerprint. Free for candidates, banks, BGV agencies and embassies.</p>
+  </div>
+</section>
+<div class="container narrow">
+  <div class="card">
+    <div class="tabs"><button class="tab active" data-t="id">By Registry ID</button><button class="tab" data-t="file">By uploading the file</button></div>
+    <form id="byId">
+      <div class="grid-2">
+        <div class="field"><label for="docId">Registry ID</label><input id="docId" placeholder="HV-XXXX-XXXX-XXXX" required style="text-transform:uppercase"></div>
+        <div class="field"><label for="name">Candidate name on the letter (optional)</label><input id="name" placeholder="Confirms the name matches"><div class="hint">Names are masked unless you type the matching one.</div></div>
+      </div>
+      <button class="btn">Verify</button>
+    </form>
+    <form id="byFile" hidden>
+      <div class="field"><label for="file">Offer letter file</label><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg" required>
+        <div class="hint">Works when the employer sealed the final file on the registry. Any edit — even one character — changes the fingerprint.</div></div>
+      <button class="btn">Compare fingerprint</button>
+    </form>
+  </div>
+  <div id="out"></div>
+
+  <div class="card">
+    <h3>What the registry checks</h3>
+    <div class="grid-2">
+      <ul class="feature-list"><li>Registry ID exists and was issued to that name</li><li>Issuer passed CIN / GSTIN / domain verification</li><li>Status: active, superseded (revised) or revoked</li></ul>
+      <ul class="feature-list"><li>SHA-256 content seal &amp; optional sealed PDF</li><li>Candidate's accept / decline response</li><li>Salary stays private unless the candidate shares a link</li></ul>
+    </div>
+    <p class="hint"><b>Limits:</b> we can only vouch for letters issued through HireVerity. A missing ID does not prove a letter is fake — <a href="/check">run the scam checker</a> for other letters.</p>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc, toast } = HV;
+  await HV.shell('verify');
+  $$('.tab').forEach((t) => t.onclick = () => {
+    $$('.tab').forEach((x) => x.classList.toggle('active', x === t));
+    $('#byId').hidden = t.dataset.t !== 'id'; $('#byFile').hidden = t.dataset.t !== 'file';
+  });
+  const STATUS = {
+    active: ['lower', '✅ Authentic & active', 'This letter was issued through the HireVerity Registry and has not been changed or withdrawn.'],
+    superseded: ['review', '⚠️ Authentic but superseded', 'The employer issued a revised version. Ask for the latest letter.'],
+    revoked: ['high', '⛔ Revoked by the employer', 'This letter is no longer valid.'],
+  };
+  async function verify(id, name) {
+    const r = await api(`/api/verify/${encodeURIComponent(id.trim().toUpperCase())}${name ? `?name=${encodeURIComponent(name)}` : ''}`);
+    if (!r.found) {
+      $('#out').innerHTML = `<div class="verdict high" style="margin-bottom:16px"><h2>❌ Not found in the registry</h2>
+        <p style="margin:8px 0 0">No letter with ID <b>${esc(id)}</b> was ever issued. If the letter claims to be registered, treat it as <b>forged</b>. <a href="/check">Run a full scam check →</a></p></div>`;
+      return;
+    }
+    const [cls, title, blurb] = STATUS[r.status];
+    $('#out').innerHTML = `<div class="verdict ${cls}" style="margin-bottom:16px"><h2>${title}</h2><p style="margin:8px 0 0">${blurb}</p>
+      ${r.status === 'revoked' ? `<p style="margin:6px 0 0"><b>Reason:</b> ${esc(r.revoke_reason)}</p>` : ''}
+      ${r.status === 'superseded' ? `<p style="margin:6px 0 0">Latest version: <a href="/verify?id=${esc(r.superseded_by)}">${esc(r.superseded_by)}</a></p>` : ''}</div>
+      ${r.name_match === false ? '<div class="alert bad"><b>Name mismatch.</b> This registry letter was issued to a different person. A letter showing your name with this ID has been altered.</div>' : ''}
+      ${r.name_match === true ? '<div class="alert ok"><b>Name matches</b> the registered candidate.</div>' : ''}
+      <div class="card"><div class="table-wrap"><table>
+        <tr><th>Registry ID</th><td class="mono">${esc(r.doc_id)} (v${r.version})</td></tr>
+        <tr><th>Employer</th><td>${esc(r.employer.name)} ${r.employer.verified ? '<span class="badge ok">✓ Verified</span>' : '<span class="badge warn">Not verified</span>'}
+          <div class="hint">${esc(r.employer.reg_type || '')} ${r.employer.reg_id_hint ? '· ' + esc(r.employer.reg_id_hint) : ''} · official domain @${esc(r.employer.domain)}</div></td></tr>
+        <tr><th>Candidate</th><td>${esc(r.candidate)}</td></tr>
+        <tr><th>Designation</th><td>${esc(r.designation)}${r.location ? ` · ${esc(r.location)}` : ''}</td></tr>
+        <tr><th>Issued / joining</th><td>${HV.date(r.issue_date)} · joining ${esc(r.joining_date || '—')}</td></tr>
+        <tr><th>Candidate response</th><td>${esc(r.candidate_response)}${r.responded_at ? ` (${HV.date(r.responded_at)})` : ''}</td></tr>
+        <tr><th>Compensation</th><td class="muted">🔒 ${esc(r.salary)}</td></tr>
+        <tr><th>Content seal</th><td><code>${esc(r.content_hash)}</code><div class="hint">${r.file_sealed ? 'Final PDF sealed — use “By uploading the file” to compare.' : 'No PDF sealed by the employer.'}</div></td></tr>
+        <tr><th>Times verified</th><td>${r.verify_count}</td></tr></table></div></div>`;
+  }
+  $('#byId').onsubmit = async (e) => { e.preventDefault(); try { await verify($('#docId').value, $('#name').value); history.replaceState(null, '', `/verify?id=${$('#docId').value.trim().toUpperCase()}`); } catch (err) { toast(err.message, true); } };
+  $('#byFile').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = $('#file').files[0]; if (!f) return;
+    try {
+      const r = await api('/api/verify/file', { body: { file: await HV.fileToPayload(f) } });
+      if (r.match) { await verify(r.match); $('#out').insertAdjacentHTML('afterbegin', `<div class="alert ok">File fingerprint matches the sealed copy of <b>${esc(r.match)}</b> exactly.</div>`); }
+      else $('#out').innerHTML = `<div class="verdict review" style="margin-bottom:16px"><h2>No sealed file matches</h2><p style="margin:8px 0 0">SHA-256 <code>${esc(r.sha256)}</code> is not on the registry. The file may be edited, re-saved, or simply never sealed — verify by Registry ID instead, or <a href="/check">run a scam check</a>.</p></div>`;
+    } catch (err) { toast(err.message, true); }
+  };
+  if (HV.qs('id')) { $('#docId').value = HV.qs('id'); verify(HV.qs('id')).catch((e) => toast(e.message, true)); }
+})();
+</script>
+</body>
+</html>

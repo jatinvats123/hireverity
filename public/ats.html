@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free ATS Resume Check — HireVerity</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<section class="hero" style="padding:44px 0 20px"><div class="container narrow">
+  <span class="eyebrow">Free · no login</span>
+  <h1 style="font-size:clamp(28px,4vw,40px)">Why is your resume getting rejected?</h1>
+  <p class="lead">Paste your resume (and optionally a job description). Get an ATS readability score, keyword match and specific fixes.</p>
+</div></section>
+<div class="container narrow">
+  <form class="card" id="f">
+    <div class="field"><label for="resume">Resume text <span class="req">*</span></label><textarea id="resume" style="min-height:220px" required placeholder="Paste the full text of your resume"></textarea>
+      <div class="hint">Or load a PDF: <input type="file" id="pdf" accept=".pdf"></div></div>
+    <div class="field"><label for="jd">Job description (optional, for keyword match)</label><textarea id="jd" placeholder="Paste the job description"></textarea></div>
+    <button class="btn lg">Check my resume</button>
+  </form>
+  <div id="out"></div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc, toast } = HV;
+  const user = await HV.shell('ats');
+  if (user?.role === 'candidate') { const { user: u } = await api('/api/auth/me'); if (u.resume_text) $('#resume').value = u.resume_text; }
+  $('#pdf').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const i = await HV.pdfInfo(f); if (i.text) $('#resume').value = i.text; else toast('Could not read text from this PDF (is it a scanned image?)', true); };
+  const bar = (label, v) => `<div style="margin:8px 0"><div class="row between"><span>${label}</span><b>${v}</b></div><div class="meter" style="margin:4px 0"><div style="width:${v}%;background:${v >= 70 ? 'var(--ok)' : v >= 45 ? 'var(--warn)' : 'var(--bad)'}"></div></div></div>`;
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/tools/ats', { body: { resume: $('#resume').value, jd: $('#jd').value } });
+      const names = { structure: 'Section structure', contact: 'Contact details', impact: 'Impact & metrics', length: 'Length & readability', keywords: 'Job keyword match' };
+      $('#out').innerHTML = `<div class="card"><div class="row between"><h2 style="margin:0">ATS score</h2><b style="font-size:40px;color:${r.score >= 70 ? 'var(--ok)' : r.score >= 45 ? 'var(--warn)' : 'var(--bad)'}">${r.score}<small style="font-size:16px">/100</small></b></div>
+        ${Object.entries(r.parts).map(([k, v]) => bar(names[k], v)).join('')}
+        <p class="hint">${r.word_count} words · sections found: ${esc(r.sections_found.join(', ') || 'none')} · ${r.metrics_lines} quantified line(s)</p></div>
+        <div class="card"><h3>Top fixes</h3>${r.fixes.length ? `<ol class="steps">${r.fixes.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : '<p>Looks great!</p>'}</div>
+        ${r.missing_keywords.length || r.matched_keywords.length ? `<div class="card"><h3>Keywords</h3><p><b>Matched:</b></p><div class="chips">${r.matched_keywords.map((k) => `<span class="badge ok">${esc(k)}</span>`).join('')}</div>
+          <p style="margin-top:10px"><b>Missing from your resume:</b></p><div class="chips">${r.missing_keywords.map((k) => `<span class="badge warn">${esc(k)}</span>`).join('')}</div></div>` : ''}`;
+      $('#out').scrollIntoView({ behavior: 'smooth' });
+    } catch (err) { toast(err.message, true); }
+  };
+})();
+</script>
+</body>
+</html>
