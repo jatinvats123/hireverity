@@ -3,16 +3,15 @@ services:
   - type: web
     name: hireverity
     runtime: node
-    plan: free
+    plan: starter        # $7/month (paid from hackathon credits)
+    region: virginia
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/stats
     autoDeploy: true
-    envVars:
-      - key: ADMIN_PASSWORD   # optional; if unset, a random admin password is printed in the service logs
-        sync: false
-    # Free plan has no persistent disk: the SQLite DB resets (and re-seeds demo data) on every deploy/restart.
-    # For persistent data, switch to plan: starter and uncomment:
+    # Admin login: if ADMIN_PASSWORD is not set, a random password is printed in the service logs at first start.
+    # No persistent disk: the SQLite DB re-seeds demo data on each deploy/restart.
+    # For persistent data (+$0.25/GB/month) uncomment:
     # disk:
     #   name: hireverity-data
     #   mountPath: /var/data
