@@ -9,8 +9,8 @@ services:
     healthCheckPath: /api/stats
     autoDeploy: true
     envVars:
-      - key: ADMIN_PASSWORD   # admin@hireverity.test password; view it in the Render dashboard -> Environment
-        generateValue: true
+      - key: ADMIN_PASSWORD   # optional; if unset, a random admin password is printed in the service logs
+        sync: false
     # Free plan has no persistent disk: the SQLite DB resets (and re-seeds demo data) on every deploy/restart.
     # For persistent data, switch to plan: starter and uncomment:
     # disk:

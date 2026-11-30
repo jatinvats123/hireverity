@@ -23,7 +23,14 @@ function seed() {
     `INSERT INTO companies (owner_user_id,name,website,email_domain,reg_type,reg_id,status,description,verified_at) VALUES (?,?,?,?,?,?,?,?,CASE WHEN ?='verified' THEN datetime('now') END)`,
     owner, name, `https://${domain}`, domain, regType, regId, status, desc, status).lastInsertRowid);
 
-  user('admin', 'HireVerity Admin', 'admin@hireverity.test', process.env.ADMIN_PASSWORD || 'Admin@12345');
+  // On a hosted deploy (Render sets RENDER=true) never use the public demo admin password:
+  // use ADMIN_PASSWORD if set, otherwise generate one and print it to the service logs.
+  let adminPw = process.env.ADMIN_PASSWORD;
+  if (!adminPw && process.env.RENDER) {
+    adminPw = U.token(12);
+    console.log(`[seed] Admin login: admin@hireverity.test / ${adminPw}  (set ADMIN_PASSWORD to choose your own)`);
+  }
+  user('admin', 'HireVerity Admin', 'admin@hireverity.test', adminPw || 'Admin@12345');
   const e1 = user('employer', 'Priya Menon', 'hr@nimbuslabs.example', 'Employer@123', { phone: '+91 80000 11111' });
   const e2 = user('employer', 'Rohit Bansal', 'careers@saffronretail.example', 'Employer@123');
   const e3 = user('employer', 'Dr. Meera Iyer', 'people@kestrelhealth.example', 'Employer@123');
