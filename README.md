@@ -74,6 +74,21 @@ More than 20 explainable signals across 6 pillars. The result is one of 4 outcom
 - `/trust`: methodology, limits, FAQ, and a grievance form that issues a ticket ID (24h acknowledgement / 15-day resolution).
 - `/admin`: employer verification, report moderation with evidence viewer, disputes, recent checks, grievances.
 
+### 7. Offer X-Ray (`/xray`) — AI document forensics
+Upload a PDF or photo of an offer letter (or try the built-in fake / genuine samples). The letter is drawn on the page and every problem gets a numbered box on the exact words, with explanations in **English or Hindi**.
+- **Rule engine (always on):** CIN format checks, GSTIN **checksum** validation, personal UPI IDs, fee or deposit wording, bank accounts, pressure tactics, WhatsApp-only contact, generic "Dear Candidate" greetings, free-mail addresses on an official letter, lookalike domains, letters naming two different employers, registry ID + field-by-field tamper check, the fraud blacklist, fraud-ring links, and known scam templates.
+- **Claude vision (when `ANTHROPIC_API_KEY` is set):** `claude-opus-5-5` inspects the rendered pages for visual forgery (low-resolution or stretched logos, pasted stamps and signatures, font and layout inconsistencies) and returns structured findings with page regions. Text inside the document is treated as data; prompt-injection attempts are reported as manipulation. Results are cached by content hash.
+
+### 8. Fraud Ring Radar (`/rings`) — Neo4j graph intelligence
+Verified scam reports and high-risk offer checks become graph nodes. Phone numbers, UPI IDs, emails, domains and near-identical letter templates become shared nodes. **Rings are detected inside Neo4j** with iterative Cypher label propagation. Brand names are shown but never used for linking. The page shows an interactive network graph (Cytoscape.js), ring cards (victims, money lost, brands faked, active days) and an identifier lookup. The scam checker and X-Ray both flag "Linked to Fraud Ring #N". Without Neo4j the same algorithm runs in memory.
+
+| Env var | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Turns on the Claude vision layer of Offer X-Ray (`XRAY_MODEL` overrides the model, default `claude-opus-5-5`). Each X-Ray of a new document is a billed API call. |
+| `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` (+ optional `NEO4J_DATABASE`) | Use Neo4j (e.g. a free AuraDB instance, `neo4j+s://xxxx.databases.neo4j.io`) for the ring graph. Nodes are written under the `:HV` label. |
+
+Local Neo4j for development: `docker run -d -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/<choose-a-password> neo4j:5`, then set `NEO4J_URI=bolt://localhost:7687`.
+
 ## Project layout
 ```
 server/index.js       app, auth, careers, tools, grievances

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraud Ring Radar — HireVerity</title>
+<meta name="description" content="Job scams are run by organised rings that reuse phone numbers, UPI IDs, domains and letter templates. See them as a live graph.">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .radar { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 980px) { .radar { grid-template-columns: 1fr; } }
+  #cy { height: 640px; border-radius: var(--radius); border: 1px solid var(--line); background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%), var(--surface); }
+  @media (max-width: 600px) { #cy { height: 460px; } }
+  .ring { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--surface); cursor: pointer; transition: border-color .2s, transform .2s; }
+  .ring + .ring { margin-top: 10px; }
+  .ring:hover, .ring.on { border-color: var(--brand); transform: translateX(3px); }
+  .ring .big { font-size: 22px; font-weight: 800; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .engine { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.live { background: #2f9e44; box-shadow: 0 0 0 0 rgba(47,158,68,.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(47,158,68,0); } 100% { box-shadow: 0 0 0 0 rgba(47,158,68,0); } }
+  pre.cy { background: var(--surface-2); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 12.5px; margin: 6px 0 12px; }
+</style>
+</head>
+<body>
+<section class="hero" style="padding:40px 0 18px">
+  <div class="container">
+    <span class="eyebrow">Fraud Ring Radar · graph intelligence</span>
+    <h1 style="font-size:clamp(28px,4vw,42px)">Scammers aren't lone wolves. They're networks.</h1>
+    <p class="lead">Every verified scam report and every high-risk offer check is a node. When two of them share a phone number, UPI ID, email, domain or letter template, they're linked. Each connected cluster is one fraud ring, however many brands it fakes.</p>
+    <div class="row"><span class="badge engine" id="engine">…</span><span class="badge" id="built"></span></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</section>
+
+<div class="container">
+  <div class="card" style="margin-bottom:16px">
+    <form class="row" id="lk"><label for="q" style="margin:0">Is this number, UPI ID or email part of a ring?</label>
+      <input type="search" id="q" placeholder="e.g. +91 90040 11223 · taskpay.earn@paytm · gulfstarmanpower.co" style="flex:1;min-width:220px"><button class="btn">Check</button></form>
+    <div id="lkOut"></div>
+  </div>
+
+  <div class="radar">
+    <div>
+      <div class="row between" style="margin-bottom:8px"><h3 style="margin:0">Detected rings</h3><button class="btn ghost sm" id="all">Show all</button></div>
+      <div id="rings"></div>
+    </div>
+    <div>
+      <div id="cy" role="img" aria-label="Fraud ring network graph"></div>
+      <div class="legend">
+        <span><i style="background:#e03131"></i>Verified scam report</span><span><i style="background:#f08c00"></i>Unreported victim check</span>
+        <span><i style="background:#4263eb"></i>Phone</span><span><i style="background:#9c36b5"></i>UPI ID</span><span><i style="background:#0c8599"></i>Email</span>
+        <span><i style="background:#2f9e44"></i>Domain</span><span><i style="background:#e8b500"></i>Letter template</span><span><i style="background:#868e96"></i>Brand impersonated</span>
+      </div>
+      <div class="card" id="info" style="margin-top:12px"><p class="muted" style="margin:0">Click a ring or any node to inspect it. Drag nodes, scroll to zoom.</p></div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:20px;align-items:start">
+    <div class="card"><h3>How rings are detected</h3><ol class="steps">
+      <li>Verified blacklist reports and high-risk offer checks become nodes in a <b>Neo4j graph database</b>.</li>
+      <li>Phone numbers, UPI IDs, emails and domains become shared nodes. Near-identical letters are grouped into <b>template</b> nodes using text fingerprints.</li>
+      <li>Rings are found <b>inside Neo4j</b> by label propagation: each node repeatedly takes the smallest ID among its neighbours until nothing changes. Brand names are never used to link, because many unrelated gangs fake “TCS”.</li>
+      <li>A ring must contain at least one evidence-verified report. Identifiers seen only in unverified checks stay masked.</li>
+      <li>Every scam check and X-Ray is matched against the rings live: “This recruiter is linked to Fraud Ring #3”.</li></ol></div>
+    <div class="card"><h3>The Cypher behind it</h3><div id="cypher"></div></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc, toast } = HV;
+  await HV.shell('rings');
+  const d = await api('/api/rings');
+  const live = d.engine === 'neo4j';
+  $('#engine').innerHTML = `<span class="dot ${live ? 'live' : ''}" style="${live ? '' : 'background:#f08c00'}"></span>${live ? 'Neo4j graph engine: live' : 'In-memory graph engine (Neo4j not connected)'}`;
+  $('#engine').className = `badge engine ${live ? 'ok' : 'warn'}`;
+  $('#built').textContent = `Updated ${new Date(d.built_at).toLocaleTimeString()}`;
+  const tot = d.rings.reduce((a, r) => ({ rep: a.rep + r.reports, sig: a.sig + r.sightings, amt: a.amt + r.amount_lost, ids: a.ids + r.phones + r.upis + r.emails + r.domains }), { rep: 0, sig: 0, amt: 0, ids: 0 });
+  $('#stats').innerHTML = [[d.rings.length, 'fraud rings detected'], [tot.rep, 'verified victim reports linked'], [`₹${tot.amt.toLocaleString('en-IN')}`, 'reported lost to rings'], [tot.sig, 'unreported victims spotted']]
+    .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  $('#cypher').innerHTML = Object.entries(d.cypher).map(([k, v]) => `<div class="hint" style="text-transform:capitalize">${esc(k.replace('_', ' '))}</div><pre class="cy"><code>${esc(v)}</code></pre>`).join('');
+
+  const RISK = { critical: 'bad', high: 'bad', medium: 'warn' };
+  $('#rings').innerHTML = d.rings.map((r) => `<div class="ring" data-ring="${r.number}">
+    <div class="row between"><b style="font-size:17px">Ring #${r.number}</b><span class="badge ${RISK[r.risk]}">${r.risk}</span></div>
+    <div class="hint">${esc(r.scam_types.join(' · '))}</div>
+    <div class="row" style="gap:16px;margin:8px 0"><div><div class="big">₹${r.amount_lost.toLocaleString('en-IN')}</div><div class="hint">reported lost</div></div>
+      <div><div class="big">${r.reports}<span style="font-size:14px;color:var(--muted)"> +${r.sightings}</span></div><div class="hint">victims (+unreported)</div></div>
+      <div><div class="big">${r.active_days}d</div><div class="hint">active</div></div></div>
+    <div class="chips">${r.brands.slice(0, 5).map((b) => `<span class="badge">🎭 ${esc(b)}</span>`).join('')}</div>
+    <div class="hint" style="margin-top:6px">${r.phones} phone · ${r.upis} UPI · ${r.emails} email · ${r.domains} domain · ${r.templates} template</div></div>`).join('') || '<div class="card empty">No rings yet.</div>';
+
+  const COLORS = { Report: '#e03131', Sighting: '#f08c00', Phone: '#4263eb', Upi: '#9c36b5', Email: '#0c8599', Domain: '#2f9e44', Template: '#e8b500', Brand: '#868e96' };
+  const SHAPES = { Report: 'ellipse', Sighting: 'ellipse', Phone: 'diamond', Upi: 'diamond', Email: 'round-rectangle', Domain: 'hexagon', Template: 'star', Brand: 'round-tag' };
+  const textColor = getComputedStyle(document.body).color;
+  const cy = cytoscape({
+    container: $('#cy'),
+    elements: [
+      ...d.graph.nodes.map((n) => ({ data: { id: n.id, label: n.type === 'Report' ? `${n.label}\n₹${(n.amount || 0).toLocaleString('en-IN')}` : n.label, type: n.type, ring: n.ring || 0, size: n.type === 'Report' ? 26 + Math.min(40, Math.sqrt(n.amount || 0) / 6) : n.type === 'Brand' ? 22 : 18, raw: n } })),
+      ...d.graph.edges.map((e, i) => ({ data: { id: `e${i}`, source: e.source, target: e.target, rel: e.rel } })),
+    ],
+    style: [
+      { selector: 'node', style: { 'background-color': (el) => COLORS[el.data('type')], shape: (el) => SHAPES[el.data('type')], width: 'data(size)', height: 'data(size)', label: 'data(label)', color: textColor, 'font-size': 9, 'text-wrap': 'wrap', 'text-max-width': 110, 'text-valign': 'bottom', 'text-margin-y': 4, 'border-width': 2, 'border-color': 'rgba(255,255,255,.7)' } },
+      { selector: 'edge', style: { width: 1.6, 'line-color': '#adb5bd', 'curve-style': 'bezier', opacity: 0.75 } },
+      { selector: 'edge[rel = "IMPERSONATES"]', style: { 'line-style': 'dashed', opacity: 0.45 } },
+      { selector: 'edge[rel = "SENT"]', style: { 'line-color': '#e8b500' } },
+      { selector: '.faded', style: { opacity: 0.1 } },
+      { selector: '.hot', style: { 'border-color': '#3b3fd8', 'border-width': 4 } },
+    ],
+    layout: { name: 'cose', animate: true, animationDuration: 1200, randomize: true, nodeRepulsion: 9000, idealEdgeLength: 70, padding: 30 },
+    wheelSensitivity: 0.3,
+  });
+
+  const laidOut = new Promise((r) => cy.one('layoutstop', r));
+  async function focusRing(n) {
+    await laidOut;
+    $$('.ring').forEach((e) => e.classList.toggle('on', e.dataset.ring === String(n)));
+    const ringNodes = cy.nodes().filter((x) => x.data('ring') === n);
+    const hood = ringNodes.union(ringNodes.connectedEdges()).union(ringNodes.connectedEdges().connectedNodes());
+    cy.elements().addClass('faded'); hood.removeClass('faded');
+    cy.animate({ fit: { eles: hood, padding: 50 } }, { duration: 600 });
+    const r = d.rings.find((x) => x.number === n);
+    $('#info').innerHTML = `<h3>Ring #${r.number}: ${esc(r.scam_types[0] || 'job fraud')}</h3>
+      <p class="muted">${r.reports} verified victims and ${r.sightings} more people who checked offers from the same operators. ₹${r.amount_lost.toLocaleString('en-IN')} reported lost over ${r.active_days} days, while impersonating <b>${esc(r.brands.join(', ') || '—')}</b>.</p>
+      <div class="row">${ringNodes.filter((x) => x.data('type') === 'Report').map((x) => `<a class="badge bad" href="/blacklist?id=${esc(x.data('raw').label)}">${esc(x.data('raw').label)}</a>`).join('')}</div>`;
+  }
+  $$('.ring').forEach((e) => e.onclick = () => focusRing(+e.dataset.ring));
+  $('#all').onclick = () => { cy.elements().removeClass('faded'); cy.animate({ fit: { padding: 30 } }, { duration: 500 }); $$('.ring').forEach((e) => e.classList.remove('on')); };
+  cy.on('tap', 'node', (ev) => {
+    const n = ev.target.data('raw');
+    cy.nodes().removeClass('hot'); ev.target.addClass('hot');
+    const TYPE = { Report: 'Verified scam report', Sighting: 'Unreported victim check', Phone: 'Phone number', Upi: 'UPI ID', Email: 'Email', Domain: 'Domain', Template: 'Shared letter template', Brand: 'Brand impersonated' };
+    const links = ev.target.connectedEdges().length;
+    $('#info').innerHTML = `<div class="row between"><h3 style="margin:0">${esc(TYPE[n.type])}</h3>${n.ring ? `<button class="btn soft sm" id="toRing">Ring #${n.ring}</button>` : ''}</div>
+      <p style="margin:8px 0 4px"><b class="mono">${esc(n.label)}</b>${n.masked ? ' <span class="hint">(masked: seen only in unverified checks)</span>' : ''}</p>
+      <p class="muted" style="margin:0">${n.type === 'Report' ? `${esc(n.scam_type || '')} · ₹${(n.amount || 0).toLocaleString('en-IN')} lost · <a href="/blacklist?id=${esc(n.label)}">open case</a>` : `Connected to ${links} node(s).`}</p>`;
+    $('#toRing')?.addEventListener('click', () => focusRing(n.ring));
+  });
+
+  $('#lk').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const { ring } = await api(`/api/rings/lookup?q=${encodeURIComponent($('#q').value)}`);
+      $('#lkOut').innerHTML = ring
+        ? `<div class="alert bad" style="margin-top:10px">⛔ <b>Linked to Fraud Ring #${ring.number}</b>: ${ring.reports} verified victims, ₹${ring.amount_lost.toLocaleString('en-IN')} lost, impersonating ${esc(ring.brands.join(', '))}. Do not pay or share documents.</div>`
+        : '<div class="alert ok" style="margin-top:10px">Not linked to any known ring. That isn\'t a guarantee: <a href="/check">run a full scam check</a>.</div>';
+      if (ring) focusRing(ring.number);
+    } catch (err) { toast(err.message, true); }
+  };
+  const params = new URLSearchParams(location.search);
+  if (params.get('ring')) focusRing(+params.get('ring'));
+})();
+</script>
+</body>
+</html>

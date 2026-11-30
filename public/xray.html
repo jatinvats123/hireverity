@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offer X-Ray — HireVerity</title>
+<meta name="description" content="Upload an offer letter and see exactly what is wrong with it: forged registration numbers, payment requests, edited fields, visual forgery.">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .xr-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .xr-wrap { grid-template-columns: 1fr; } }
+  .pages { display: flex; flex-direction: column; gap: 14px; }
+  .page { position: relative; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); }
+  .page canvas { display: block; width: 100%; height: auto; }
+  .hl { position: absolute; border: 2.5px solid; border-radius: 4px; pointer-events: auto; cursor: pointer; opacity: 0; transform: scale(1.15); transition: opacity .35s, transform .35s, box-shadow .2s; }
+  .hl.show { opacity: 1; transform: scale(1); }
+  .hl.critical, .hl.high { border-color: #e03131; background: rgba(224, 49, 49, .13); }
+  .hl.medium, .hl.low { border-color: #f08c00; background: rgba(240, 140, 0, .14); }
+  .hl.positive { border-color: #2f9e44; background: rgba(47, 158, 68, .12); }
+  .hl.active { box-shadow: 0 0 0 4px rgba(59, 63, 216, .45); z-index: 3; }
+  .hl .num { position: absolute; top: -12px; left: -12px; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 700 12px/22px var(--font); text-align: center; }
+  .hl.critical .num, .hl.high .num { background: #e03131; }
+  .hl.medium .num, .hl.low .num { background: #f08c00; }
+  .hl.positive .num { background: #2f9e44; }
+  .hl.approx { border-style: dashed; }
+  .scanline { position: absolute; left: 0; right: 0; height: 70px; background: linear-gradient(180deg, transparent, rgba(59, 63, 216, .28), transparent); top: -70px; animation: scan 1.6s linear infinite; pointer-events: none; }
+  @keyframes scan { to { top: 100%; } }
+  .finding { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: border-color .2s, transform .2s; }
+  .finding + .finding { margin-top: 8px; }
+  .finding:hover, .finding.active { border-color: var(--brand); transform: translateX(2px); }
+  .finding .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 12px; color: #fff; background: var(--muted); }
+  .finding.critical .n, .finding.high .n { background: #e03131; }
+  .finding.medium .n, .finding.low .n { background: #f08c00; }
+  .finding.positive .n { background: #2f9e44; }
+  .finding .t { font-weight: 700; }
+  .finding .src { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { border: 0; background: none; padding: 6px 12px; font: inherit; font-weight: 650; color: var(--muted); cursor: pointer; }
+  .lang button.on { background: var(--brand); color: #fff; }
+  .sticky { position: sticky; top: 80px; }
+</style>
+</head>
+<body>
+<section class="hero" style="padding:40px 0 18px">
+  <div class="container">
+    <span class="eyebrow">Offer X-Ray · AI document forensics</span>
+    <h1 style="font-size:clamp(28px,4vw,42px)">See exactly what's wrong with an offer letter.</h1>
+    <p class="lead">Upload the letter. We validate its registration numbers, read every line for payment traps, compare it with the official registry and scam database, and highlight each problem on the page itself. In English and हिंदी.</p>
+    <div class="row" style="margin-top:6px"><span id="aiBadge" class="badge"></span><span class="badge">🔒 Your file is analysed, not published</span></div>
+  </div>
+</section>
+
+<div class="container">
+  <div class="card" id="inputCard">
+    <div class="grid-2" style="align-items:start">
+      <div>
+        <div class="dropzone" id="drop">🩻 <b>Drop the offer letter here</b> or click to choose<div class="hint">PDF, PNG or JPG · max 10 MB · up to 3 pages</div></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden>
+        <div class="row" style="margin-top:12px"><span class="hint">No letter handy? Try:</span>
+          <button class="btn ghost sm" data-sample="fake">🚨 Fake “TCS” letter</button>
+          <button class="btn ghost sm" data-sample="genuine">✅ Genuine registered letter</button></div>
+      </div>
+      <div>
+        <label for="paste">…or paste the letter text (needed for photos / scans)</label>
+        <textarea id="paste" placeholder="Paste the full text of the letter"></textarea>
+        <button class="btn lg" id="go" style="width:100%;margin-top:10px">Run X-Ray</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="result" hidden style="margin-top:18px">
+    <div id="verdict"></div>
+    <div class="xr-wrap" style="margin-top:16px">
+      <div class="pages" id="pages"></div>
+      <div class="sticky">
+        <div class="row between" style="margin-bottom:10px"><h3 style="margin:0" id="fTitle">Findings</h3>
+          <div class="lang"><button data-lang="en" class="on">English</button><button data-lang="hi">हिंदी</button></div></div>
+        <div id="aiSummary"></div>
+        <div id="findings"></div>
+        <div class="row" style="margin-top:14px"><a class="btn ghost sm" href="/blacklist#report">🚩 Report this scam</a><a class="btn ghost sm" href="/rings">🕸️ Fraud Ring Radar</a><button class="btn ghost sm" id="again">X-Ray another letter</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc, toast } = HV;
+  await HV.shell('xray');
+  const cfg = await api('/api/config');
+  $('#aiBadge').className = `badge ${cfg.xray_ai ? 'ok' : 'warn'}`;
+  $('#aiBadge').textContent = cfg.xray_ai ? '🤖 AI vision: on (Claude)' : '🤖 AI vision: off — rule engine only';
+
+  let lang = 'en';
+  let pages = []; // [{canvas, items:[{str,x,y,w,h}]}]
+  let fileHash = null;
+  let last = null;
+
+  // ---------- rendering inputs to canvases ----------
+  async function renderPdf(file) {
+    const lib = await HV.loadPdfJs();
+    const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const out = [];
+    for (let i = 1; i <= Math.min(3, doc.numPages); i++) {
+      const page = await doc.getPage(i);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(2, 1400 / base.width) });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      const tc = await page.getTextContent();
+      const items = tc.items.filter((it) => it.str && it.str.trim()).map((it) => {
+        const tx = lib.Util.transform(viewport.transform, it.transform);
+        const h = Math.hypot(tx[2], tx[3]);
+        return { str: it.str, x: tx[4], y: tx[5] - h, w: it.width * viewport.scale, h: h * 1.2 };
+      });
+      out.push({ canvas, items });
+    }
+    return out;
+  }
+  async function renderImage(file) {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const scale = Math.min(1, 1400 / img.width);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width * scale; canvas.height = img.height * scale;
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return [{ canvas, items: [] }];
+  }
+
+  // Sample letters are drawn on a canvas so the demo needs no files (and we know each line's position).
+  function drawLetter(kind) {
+    const W = 1100, H = 1420;
+    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+    const items = [];
+    const line = (str, x, y, font = '22px Georgia', color = '#111') => {
+      c.font = font; c.fillStyle = color; c.textBaseline = 'top'; c.fillText(str, x, y);
+      const m = c.measureText(str); const size = parseInt(font.match(/(\d+)px/)[1], 10);
+      items.push({ str, x, y, w: m.width, h: size * 1.25 });
+    };
+    if (kind === 'fake') {
+      // deliberately low-resolution, stretched "logo": drawn tiny, then scaled up
+      const t = document.createElement('canvas'); t.width = 46; t.height = 14;
+      const tc = t.getContext('2d'); tc.fillStyle = '#1d3f8f'; tc.font = 'bold 13px Arial'; tc.fillText('TCS', 2, 12);
+      c.imageSmoothingEnabled = false; c.drawImage(t, 70, 60, 260, 70);
+      line('Tata Consultancy Services — HR Recruitment Division', 70, 150, 'bold 24px Arial', '#1d3f8f');
+      line('CIN: U72900KA2019PTC12345   GSTIN: 29ABCDE1234F1Z5', 70, 188, '18px Arial', '#444');
+      c.fillStyle = '#1d3f8f'; c.fillRect(70, 222, 960, 3);
+      const body = [
+        'Date: 28 November 2026', '', 'Dear Candidate,', '',
+        'Congratulations! You have been selected for the post of Associate Software',
+        'Engineer at our company after your resume shortlisting. No further interview',
+        'is required. Your monthly salary will be Rs 45,000 plus benefits.', '',
+        'To complete your onboarding you must pay a refundable laptop deposit of',
+        'Rs 4,500 within 24 hours through Google Pay to the HR account hrtcsjobs@ybl.',
+        'After payment kindly share the screenshot on WhatsApp +91 98765 00011.', '',
+        'For queries write to tcs.hiring.desk@gmail.com. Infosys onboarding team will',
+        'courier your joining kit, ID card and laptop to your address.', '',
+        'If payment is not received your offer will be cancelled.', '', 'Regards,',
+      ];
+      body.forEach((s, i) => s && line(s, 70, 270 + i * 40));
+      c.font = 'italic 40px "Brush Script MT", cursive'; c.fillStyle = '#25408f'; c.fillText('A. Sharma', 90, 1000);
+      line('Ankit Sharma, HR Manager', 70, 1060, '20px Arial', '#333');
+      // a "stamp" pasted at an angle, overlapping text
+      c.save(); c.translate(820, 1010); c.rotate(-0.35); c.strokeStyle = 'rgba(200,30,30,.75)'; c.lineWidth = 5;
+      c.beginPath(); c.arc(0, 0, 85, 0, Math.PI * 2); c.stroke(); c.font = 'bold 20px Arial'; c.fillStyle = 'rgba(200,30,30,.75)'; c.fillText('APPROVED', -58, -8); c.restore();
+    } else {
+      c.fillStyle = '#3b3fd8'; c.beginPath(); c.roundRect(70, 60, 64, 64, 14); c.fill();
+      c.fillStyle = '#fff'; c.font = 'bold 40px Arial'; c.fillText('N', 88, 105);
+      line('Nimbus Labs Pvt Ltd', 150, 66, 'bold 30px Arial', '#1b1e3c');
+      line('CIN: U72900KA2019PTC123456  ·  hr@nimbuslabs.example', 150, 106, '18px Arial', '#555');
+      c.fillStyle = '#3b3fd8'; c.fillRect(70, 150, 960, 3);
+      const body = [
+        'OFFER OF EMPLOYMENT', 'Date: 2026-11-20', '', 'Dear Aarav Sharma,', '',
+        'We are pleased to offer you the position of Backend Engineer in the Engineering',
+        'department at Nimbus Labs Pvt Ltd, based in Bengaluru.', '',
+        'Your expected date of joining is 2027-01-04. Annual CTC: INR 14,50,000.', '',
+        'This offer is subject to background verification. We never ask candidates for',
+        'any payment at any stage of hiring.', '',
+        'This letter is registered on the HireVerity Registry under ID HV-DEMO-NMBS-0001.', '',
+        'Sincerely,', 'Priya Menon, Human Resources, Nimbus Labs Pvt Ltd',
+      ];
+      body.forEach((s, i) => s && line(s, 70, 190 + i * 40, i === 0 ? 'bold 24px Georgia' : '22px Georgia'));
+    }
+    return [{ canvas, items }];
+  }
+
+  // ---------- evidence text -> box on the page ----------
+  const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ');
+  function locate(evidence) {
+    const ev = norm(evidence || '').trim();
+    if (ev.length < 3) return null;
+    for (let p = 0; p < pages.length; p++) {
+      let full = ''; const map = [];
+      pages[p].items.forEach((it, idx) => { const s = norm(it.str); for (let k = 0; k < s.length; k++) map.push(idx); full += s; full += ' '; map.push(-1); });
+      let i = full.indexOf(ev); let len = ev.length;
+      if (i < 0 && ev.length > 24) { i = full.indexOf(ev.slice(0, 24)); len = 24; }
+      if (i < 0) continue;
+      const idxs = [...new Set(map.slice(i, i + len).filter((x) => x >= 0))];
+      if (!idxs.length) continue;
+      // narrow single-item matches to the matched characters for a tighter box
+      if (idxs.length === 1) {
+        const it = pages[p].items[idxs[0]]; const s = norm(it.str);
+        const start = full.slice(0, i).lastIndexOf(' ') + 1; const off = i - start;
+        const pos = s.indexOf(ev.slice(0, len));
+        const o = pos >= 0 ? pos : off;
+        const cw = it.w / Math.max(1, s.length);
+        return { page: p, x: it.x + o * cw - 3, y: it.y - 3, w: Math.min(it.w, len * cw) + 6, h: it.h + 4 };
+      }
+      const its = idxs.map((k) => pages[p].items[k]);
+      const x = Math.min(...its.map((t) => t.x)); const y = Math.min(...its.map((t) => t.y));
+      const x2 = Math.max(...its.map((t) => t.x + t.w)); const y2 = Math.max(...its.map((t) => t.y + t.h));
+      return { page: p, x: x - 4, y: y - 3, w: x2 - x + 8, h: y2 - y + 6 };
+    }
+    return null;
+  }
+
+  function showPages(scanning) {
+    $('#pages').innerHTML = '';
+    pages.forEach((pg, i) => {
+      const wrap = document.createElement('div'); wrap.className = 'page'; wrap.dataset.p = i;
+      wrap.appendChild(pg.canvas);
+      if (scanning) wrap.insertAdjacentHTML('beforeend', '<div class="scanline"></div>');
+      $('#pages').appendChild(wrap);
+    });
+  }
+
+  function render(r) {
+    last = r;
+    const V = HV.VERDICT[r.verdict];
+    const hiVerdict = { high: 'ख़तरा ज़्यादा: यह पत्र नकली होने की संभावना है', review: 'सावधान: पुष्टि ज़रूरी है', lower: 'कम ख़तरा: बड़ी गड़बड़ी नहीं मिली', insufficient: 'जानकारी कम है' }[r.verdict];
+    $('#verdict').innerHTML = `<div class="verdict ${r.verdict}"><div class="row between"><div>
+      <span class="eyebrow" style="color:inherit">X-Ray result${r.cached ? ' · cached' : ''}</span><h2>${lang === 'hi' ? hiVerdict : V.label}</h2></div>
+      <div style="text-align:right"><b style="font-size:32px">${r.score}</b><div class="hint">risk / 100</div></div></div>
+      <div class="meter"><div style="width:${r.score}%;background:${V.color}"></div></div>
+      <p style="margin:6px 0 0">${r.counts.rules} rule finding(s)${r.counts.ai ? ` + ${r.counts.ai} AI vision finding(s)` : ''} · ${r.findings.filter((f) => f.box).length} highlighted on the page</p></div>`;
+    $('#aiSummary').innerHTML = r.ai?.summary_en ? `<div class="alert info">🤖 ${esc(lang === 'hi' ? r.ai.summary_hi : r.ai.summary_en)}</div>`
+      : r.ai?.error ? `<div class="alert warn">AI vision unavailable: ${esc(r.ai.error)} Rule findings are shown.</div>`
+        : !cfg.xray_ai ? '<div class="alert warn">AI vision is off on this server (no Claude API key). Showing rule-engine findings; visual checks of logos, stamps and signatures need the AI layer.</div>' : '';
+    let n = 0;
+    const SRC = { rules: ['Rule engine', 'var(--brand)'], ai: ['AI vision', 'var(--accent)'] };
+    $('#findings').innerHTML = r.findings.map((f, i) => {
+      const num = f.box ? ++n : '•'; f.num = num;
+      return `<div class="finding ${f.severity}" data-i="${i}"><div class="n">${num}</div><div>
+        <div class="row between" style="gap:6px"><span class="t">${esc(lang === 'hi' ? (f.title_hi || f.title) : f.title)}</span><span class="badge ${HV.SEV[f.severity]?.[1] || ''}">${HV.SEV[f.severity]?.[0] || f.severity}</span></div>
+        <div class="muted" style="font-size:14px;margin-top:3px">${esc(f.explanation)}</div>
+        <div class="src" style="color:${SRC[f.source][1]};margin-top:4px">${SRC[f.source][0]}${f.evidence_text ? ` · “${esc(f.evidence_text.slice(0, 60))}”` : ''}${f.box?.approx ? ' · approximate area' : ''}</div></div></div>`;
+    }).join('') || '<div class="empty">Nothing found.</div>';
+    // boxes on the page, revealed one by one
+    $$('.hl').forEach((h) => h.remove());
+    r.findings.forEach((f, i) => {
+      if (!f.box) return;
+      const pg = $(`.page[data-p="${f.box.page}"]`); if (!pg) return;
+      const cv = pages[f.box.page].canvas;
+      const el = document.createElement('div');
+      el.className = `hl ${f.severity}${f.box.approx ? ' approx' : ''}`; el.dataset.i = i;
+      Object.assign(el.style, { left: `${(f.box.x / cv.width) * 100}%`, top: `${(f.box.y / cv.height) * 100}%`, width: `${(f.box.w / cv.width) * 100}%`, height: `${(f.box.h / cv.height) * 100}%` });
+      el.innerHTML = `<span class="num">${f.num}</span>`;
+      el.title = f.title;
+      pg.appendChild(el);
+      setTimeout(() => el.classList.add('show'), 150 + f.num * 220);
+    });
+    const activate = (i) => {
+      $$('.finding, .hl').forEach((e) => e.classList.toggle('active', e.dataset.i === String(i)));
+      const box = $(`.hl[data-i="${i}"]`); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    $$('.finding').forEach((e) => e.onclick = () => activate(e.dataset.i));
+    $$('.hl').forEach((e) => e.onclick = () => { activate(e.dataset.i); $(`.finding[data-i="${e.dataset.i}"]`).scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  }
+
+  async function run() {
+    const pasted = $('#paste').value.trim();
+    if (!pages.length && pasted.length < 40) return toast('Upload a letter, pick a sample, or paste the text.', true);
+    $('#inputCard').hidden = true; $('#result').hidden = false;
+    $('#verdict').innerHTML = '<div class="verdict insufficient"><h2>🩻 Scanning the letter…</h2><p style="margin:6px 0 0">Validating registration numbers, reading every line, checking the registry, blacklist and fraud rings' + (cfg.xray_ai ? ', and asking Claude to inspect logos, stamps and signatures (can take up to a minute)' : '') + '.</p></div>';
+    $('#findings').innerHTML = ''; $('#aiSummary').innerHTML = '';
+    showPages(true);
+    const text = [pages.map((p) => p.items.map((i) => i.str).join('\n')).join('\n\n'), pasted].filter(Boolean).join('\n\n');
+    const payload = pages.map((p) => ({ media_type: 'image/jpeg', data: p.canvas.toDataURL('image/jpeg', 0.85).split(',')[1] }));
+    try {
+      const r = await api('/api/xray', { body: { pages: payload, text, fileHash } });
+      for (const f of r.findings) {
+        if (f.evidence_text) { const b = locate(f.evidence_text); if (b) f.box = b; }
+        if (!f.box && f.region && pages[(f.page || 1) - 1]) {
+          const cv = pages[(f.page || 1) - 1].canvas;
+          f.box = { page: (f.page || 1) - 1, x: f.region.x * cv.width, y: f.region.y * cv.height, w: f.region.w * cv.width, h: f.region.h * cv.height, approx: true };
+        }
+      }
+      showPages(false);
+      render(r);
+    } catch (e) { toast(e.message, true); $('#inputCard').hidden = false; $('#result').hidden = true; }
+  }
+
+  async function handleFile(f) {
+    try {
+      if (f.size > 10 * 1024 * 1024) throw new Error('File too large (max 10 MB).');
+      fileHash = await HV.sha256File(f);
+      pages = f.type === 'application/pdf' ? await renderPdf(f) : await renderImage(f);
+      $('#drop').innerHTML = `📎 <b>${esc(f.name)}</b> · ${pages.length} page(s)${pages[0].items.length ? ' · text layer found ✓' : ' · no text layer: paste the text for line-level checks'}`;
+    } catch (e) { toast(e.message || 'Could not read that file', true); }
+  }
+  const drop = $('#drop');
+  drop.onclick = () => $('#file').click();
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('drag'); };
+  drop.ondragleave = () => drop.classList.remove('drag');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('drag'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+  $('#file').onchange = (e) => e.target.files[0] && handleFile(e.target.files[0]);
+  $$('[data-sample]').forEach((b) => b.onclick = () => { pages = drawLetter(b.dataset.sample); fileHash = null; $('#paste').value = ''; run(); });
+  $('#go').onclick = run;
+  $('#again').onclick = () => { pages = []; fileHash = null; $('#paste').value = ''; $('#result').hidden = true; $('#inputCard').hidden = false; $('#drop').innerHTML = '🩻 <b>Drop the offer letter here</b> or click to choose<div class="hint">PDF, PNG or JPG · max 10 MB · up to 3 pages</div>'; $('#file').value = ''; };
+  $$('.lang button').forEach((b) => b.onclick = () => { lang = b.dataset.lang; $$('.lang button').forEach((x) => x.classList.toggle('on', x === b)); if (last) { const keep = last; showPages(false); render(keep); } });
+})();
+</script>
+</body>
+</html>

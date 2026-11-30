@@ -117,7 +117,7 @@ const HV = (() => {
     const { user } = await me();
     const links = [
       ['jobs', '/jobs', 'Find jobs'], ['check', '/check', 'Scam Checker'], ['verify', '/verify', 'Verify Offer'],
-      ['blacklist', '/blacklist', 'Fraud Blacklist'], ['salary', '/salary', 'Salary'], ['ats', '/ats', 'ATS Check'], ['employers', '/employers', 'For Employers'],
+      ['blacklist', '/blacklist', 'Fraud Blacklist'], ['salary', '/salary', 'Salary'], ['xray', '/xray', 'Offer X-Ray'], ['rings', '/rings', 'Ring Radar'], ['employers', '/employers', 'For Employers'],
     ];
     const right = user
       ? `<a class="btn ghost sm hide-sm" href="${user.role === 'admin' ? '/admin' : '/dashboard'}">${user.role === 'admin' ? 'Admin' : 'Dashboard'}</a>
@@ -140,7 +140,7 @@ const HV = (() => {
     footer.innerHTML = `<div class="container"><div class="cols">
       <div><a class="logo" href="/"><span class="logo-mark">✓</span>HireVerity</a>
         <p class="muted" style="margin-top:10px">Trusted hiring for India and beyond. Candidates never pay to apply, get hired or receive an offer.</p></div>
-      <div><h4>Candidates</h4><ul><li><a href="/jobs">Find jobs</a></li><li><a href="/ats">ATS resume check</a></li><li><a href="/salary">Salary insights</a></li><li><a href="/register">Create profile</a></li></ul></div>
+      <div><h4>Candidates</h4><ul><li><a href="/jobs">Find jobs</a></li><li><a href="/ats">ATS resume check</a></li><li><a href="/salary">Salary insights</a></li><li><a href="/ats">ATS resume check</a></li><li><a href="/register">Create profile</a></li></ul></div>
       <div><h4>Trust</h4><ul><li><a href="/check">Offer scam checker</a></li><li><a href="/verify">Verify offer letter</a></li><li><a href="/blacklist">Fraud blacklist</a></li><li><a href="/transparency">Transparency report</a></li><li><a href="/trust">Trust center &amp; grievance</a></li></ul></div>
       <div><h4>Employers</h4><ul><li><a href="/employers">Why HireVerity</a></li><li><a href="/register?role=employer">Post a job free</a></li><li><a href="/employers#registry">Issue verifiable offers</a></li></ul></div>
     </div><div class="hr"></div><div class="row between"><small>© ${new Date().getFullYear()} HireVerity. Risk results are heuristic guidance, not legal findings.</small>
@@ -149,5 +149,5 @@ const HV = (() => {
     return user;
   }
 
-  return { otpNotice, esc, qs, $, $$, api, me, toast, inr, lpa, salaryRange, date, ago, initials, fileToPayload, sha256File, pdfInfo, openModal, closeModal, VERDICT, SEV, renderSignals, shell };
+  return { loadPdfJs, otpNotice, esc, qs, $, $$, api, me, toast, inr, lpa, salaryRange, date, ago, initials, fileToPayload, sha256File, pdfInfo, openModal, closeModal, VERDICT, SEV, renderSignals, shell };
 })();

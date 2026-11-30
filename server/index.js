@@ -5,6 +5,8 @@ const { all, get, run } = require('./db');
 const U = require('./util');
 const { atsScore } = require('./ats');
 const OTP = require('./otp');
+const XRAY = require('./xray');
+const RINGS = require('./rings');
 
 const app = express();
 app.disable('x-powered-by');
@@ -350,7 +352,35 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
-app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured() }));
+app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured(), xray_ai: XRAY.aiEnabled(), neo4j: RINGS.neoConfigured() }));
+
+// ---------- Offer X-Ray ----------
+app.post('/api/xray', limit('xray', 20, 3600e3), wrap(async (req, res) => {
+  const b = req.body || {};
+  const pages = (Array.isArray(b.pages) ? b.pages : []).slice(0, 3)
+    .map((p) => ({ data: String(p?.data || '').replace(/^data:[^,]+,/, ''), media_type: p?.media_type === 'image/png' ? 'image/png' : 'image/jpeg' }))
+    .filter((p) => p.data.length > 100 && p.data.length < 7_000_000);
+  const text = str(b.text, 60000);
+  if (!pages.length && text.length < 40) return bad(res, 'Upload the letter (PDF or image) or paste its text.');
+  const result = await XRAY.xray({ pages, text, fileHash: /^[a-f0-9]{64}$/.test(b.fileHash || '') ? b.fileHash : null, useAi: b.useAi !== false, ringLookup: RINGS.lookup });
+  res.json(result);
+}));
+
+// ---------- Fraud Ring Radar ----------
+app.get('/api/rings', wrap(async (req, res) => { await RINGS.ready(); res.json(RINGS.overview()); }));
+app.get('/api/rings/lookup', limit('ringlookup', 120, 3600e3), wrap(async (req, res) => {
+  const q = str(req.query.q, 160);
+  if (q.length < 4) return bad(res, 'Enter a phone number, UPI ID, email or domain.');
+  const isUpi = /^[\w.-]+@[a-z]+$/i.test(q) && !q.includes('.', q.indexOf('@'));
+  const ring = await RINGS.lookup({
+    phones: /\d{10}/.test(q.replace(/\D/g, '')) ? [q] : [],
+    upis: isUpi ? [q] : [],
+    emails: q.includes('@') && !isUpi ? [q] : [],
+    domains: !q.includes('@') && q.includes('.') ? [q] : [],
+  });
+  res.json({ ring });
+}));
+app.post('/api/rings/rebuild', need('admin'), wrap(async (req, res) => { await RINGS.rebuild(); res.json(RINGS.overview()); }));
 
 require('./trust')(app, { need, needVerified, bad, str, limit, companyOf, emailOk, wrap });
 
@@ -365,6 +395,7 @@ app.use((err, req, res, _next) => {
 
 if (require.main === module) {
   if (!get('SELECT id FROM users LIMIT 1')) require('./seed').seed();
+  RINGS.rebuild().catch((e) => console.error('[rings] initial build failed', e));
   const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, () => console.log(`HireVerity running on http://localhost:${PORT}`));
 }

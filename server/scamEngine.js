@@ -375,6 +375,16 @@ async function analyze(input) {
     add('Blacklist', 'medium', `${pend.length} unverified report(s) mention these details`, 'Reports are awaiting evidence review by our moderators.');
   }
 
+  // ===== Fraud ring intelligence (Neo4j graph) =====
+  try {
+    const ring = await require('./rings').lookup({ phones: [input.recruiterPhone], upis, emails: [email], domains: [emailDomain, site] });
+    if (ring) {
+      add('Blacklist', 'critical', `Linked to Fraud Ring #${ring.number}`,
+        `Matched ${ring.matched.join(', ')}. This ring connects ${ring.reports} verified victim report(s)${ring.sightings ? ` and ${ring.sightings} other suspicious offer check(s)` : ''}, ₹${ring.amount_lost.toLocaleString('en-IN')} reported lost${ring.brands.length ? `, impersonating ${ring.brands.slice(0, 4).join(', ')}` : ''}.`,
+        'This is an organised operation, not a one-off. Do not engage. See the ring on the Fraud Ring Radar.');
+    }
+  } catch { /* ring graph unavailable: skip */ }
+
   // ===== Scoring =====
   const seen = new Set();
   for (let i = signals.length - 1; i >= 0; i--) {
@@ -401,4 +411,4 @@ async function analyze(input) {
   return { verdict, score, signals, fingerprint: fp, live, duplicates: dup, evidencePoints };
 }
 
-module.exports = { analyze, blacklistMatches, FREE_MAIL };
+module.exports = { analyze, blacklistMatches, FREE_MAIL, BRANDS, FEE_WORDS, URGENCY_WORDS, TOO_GOOD, UPI_RE };

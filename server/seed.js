@@ -36,7 +36,7 @@ function seed() {
   const e3 = user('employer', 'Dr. Meera Iyer', 'people@kestrelhealth.example', 'Employer@123');
   const e4 = user('employer', 'Kunal Shah', 'talent@orbitfin.example', 'Employer@123');
   const c1 = company(e1, 'Nimbus Labs Pvt Ltd', 'nimbuslabs.example', 'Private Limited (MCA/CIN)', 'U72900KA2019PTC123456', 'verified', 'Cloud infrastructure and developer tools company headquartered in Bengaluru.');
-  const c2 = company(e2, 'Saffron Retail Ltd', 'saffronretail.example', 'GST-registered business', '29ABCDE1234F1Z5', 'verified', 'Omnichannel grocery and lifestyle retailer with 140 stores.');
+  const c2 = company(e2, 'Saffron Retail Ltd', 'saffronretail.example', 'GST-registered business', '29ABCDE1234F1ZW', 'verified', 'Omnichannel grocery and lifestyle retailer with 140 stores.');
   const c3 = company(e3, 'Kestrel Health LLP', 'kestrelhealth.example', 'LLP', 'AAB-1234', 'verified', 'Digital-first diagnostics and telehealth provider.');
   company(e4, 'Orbit Fintech', 'orbitfin.example', 'DPIIT-recognised startup', 'DIPP54321', 'pending', 'Payments startup (awaiting verification).');
 
@@ -116,20 +116,59 @@ function seed() {
   report('BL-DEMO-0004', { reporter: 'Victim D', company: 'Quick Earn Tasks', phone: '+91 91234 56780', upi: 'taskpay.earn@paytm', type: 'Task / part-time job scam', amount: 12000,
     desc: 'Pending report: part-time like-and-subscribe tasks, then asked to pay for prepaid tasks.', evidence: [['chat', 'Telegram chat export']] }, 'pending');
 
+  // ---- Fraud-ring demo data: reports that share phones / UPI IDs / domains / letter templates ----
+  const ringReport = (pid, days, f) => { report(pid, f); run("UPDATE blacklist_reports SET created_at=datetime('now', ?), verified_at=datetime('now', ?) WHERE public_id=?", `-${days} days`, `-${Math.max(0, days - 1)} days`, pid); };
+  const variant = (from, to) => SCAM_TEMPLATE.replace('Associate Software Engineer', to).replace('our company', from);
+  // Ring: IT "laptop deposit" gang (impersonates TCS, Infosys, Wipro, Accenture)
+  ringReport('BL-RING-1101', 35, { reporter: 'Victim E', company: 'Infosys Onboarding Cell', email: 'infosys.onboard.cell@gmail.com', phone: '+91 98765 00011', upi: 'infy.onboard@okaxis',
+    type: 'Advance-fee / laptop deposit', amount: 5500, text: variant('Infosys', 'Systems Engineer Trainee'),
+    desc: 'Got an Infosys offer on WhatsApp without interview. Asked Rs 5,500 for laptop and ID card. Same phone number as the TCS scam reports.', evidence: [['payment_proof', 'UPI receipt to infy.onboard@okaxis'], ['chat', 'WhatsApp export']] });
+  ringReport('BL-RING-1102', 21, { reporter: 'Victim F', company: 'Wipro Talent Desk', domain: 'wipro-hr-careers.in', email: 'offers@wipro-hr-careers.in', phone: '+91 90040 11223', upi: 'infy.onboard@okaxis',
+    type: 'Advance-fee / laptop deposit', amount: 6000, text: variant('Wipro', 'Project Engineer'),
+    desc: 'Wipro offer from a lookalike domain. Paid Rs 6,000 "refundable training fee" to a UPI ID named infy.onboard.', evidence: [['offer_letter', 'Fake Wipro letter PDF'], ['payment_proof', 'GPay screenshot']] });
+  ringReport('BL-RING-1103', 9, { reporter: 'Victim G', company: 'Accenture HR Joining Team', email: 'accenture.joining@outlook.com', phone: '+91 90040 11223',
+    type: 'Advance-fee / laptop deposit', amount: 3500, text: variant('Accenture', 'Associate Software Engineer'),
+    desc: 'Accenture "joining kit" fee of Rs 3,500. Same number as the Wipro report.', evidence: [['chat', 'Call log and WhatsApp messages']] });
+  // Ring: Gulf visit-visa trafficking
+  ringReport('BL-RING-2101', 30, { reporter: 'Victim H', company: 'Emirates Hospitality Recruitment', domain: 'gulfstarmanpower.co', email: 'jobs@gulfstarmanpower.co', phone: '+91 99887 76655',
+    type: 'Overseas job / visit-visa trafficking', amount: 120000, text: GULF_TEMPLATE.replace('hotel receptionist', 'airport hospitality staff'),
+    desc: 'Promised Emirates hospitality job, visit visa, Rs 1.2 lakh for visa and medical. Same phone as Global Gulf Manpower.', evidence: [['payment_proof', 'NEFT receipts'], ['screenshot', 'Visa copy']] });
+  ringReport('BL-RING-2102', 12, { reporter: 'Victim I', company: 'Qatar Airways Ground Staff Hiring', domain: 'gulfstarmanpower.co', email: 'qatar@gulfstarmanpower.co',
+    type: 'Overseas job / visit-visa trafficking', amount: 95000,
+    desc: 'Qatar Airways ground staff job via the same gulfstarmanpower.co domain. Paid Rs 95,000. No RA licence.', evidence: [['payment_proof', 'Bank transfer receipt']] });
+  // Ring: task / part-time scam
+  ringReport('BL-RING-3101', 18, { reporter: 'Victim J', company: 'Quick Earn Tasks', phone: '+91 91234 56780', upi: 'taskpay.earn@paytm',
+    type: 'Task / part-time job scam', amount: 12000, desc: 'Like-and-subscribe tasks, then "prepaid tasks" requiring deposits. Lost Rs 12,000.', evidence: [['chat', 'Telegram chat export']] });
+  ringReport('BL-RING-3102', 7, { reporter: 'Victim K', company: 'YouTube Like & Earn', phone: '+91 93330 22110', upi: 'taskpay.earn@paytm',
+    type: 'Task / part-time job scam', amount: 18500, desc: 'Work-from-home YouTube liking job, then asked to "unlock" earnings with deposits.', evidence: [['payment_proof', 'Paytm history']] });
+  ringReport('BL-RING-3103', 3, { reporter: 'Victim L', company: 'Amazon Part-time Reviewer', phone: '+91 93330 22110',
+    type: 'Task / part-time job scam', amount: 9000, desc: 'Amazon product-review part-time job on Telegram; same handler number.', evidence: [['chat', 'Telegram export']] });
+
   // Prior checker submissions, so duplicate/reused-offer detection has history to match against
   const prior = (pid, name, email, text, verdict, score) => run(`INSERT INTO checks (public_id,company_name,candidate_name,candidate_email,input,fingerprint,verdict,score,signals,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,datetime('now','-2 days'))`, pid, 'TCS', name, email, '{}', JSON.stringify(U.fingerprint(text, [name])), verdict, score, '[]');
   prior('VC-DEMO-0001', 'Rakesh Kumar', 'rakesh@demo.test', SCAM_TEMPLATE, 'high', 90);
   prior('VC-DEMO-0002', 'Divya Singh', 'divya@demo.test', SCAM_TEMPLATE, 'high', 88);
+  // Unreported "sightings": high-risk checks whose identifiers lead into a ring
+  const sighting = (pid, company, input, days) => run(`INSERT INTO checks (public_id,company_name,candidate_name,input,fingerprint,verdict,score,signals,created_at)
+    VALUES (?,?,?,?,?,'high',90,'[]',datetime('now', ?))`, pid, company, 'Anonymous', JSON.stringify(input), input.offerText ? JSON.stringify(U.fingerprint(input.offerText)) : null, `-${days} days`);
+  sighting('VC-DEMO-0101', 'Wipro', { recruiterPhone: '+91 90040 11223', offerText: '' }, 5);
+  sighting('VC-DEMO-0102', 'Infosys', { recruiterEmail: 'infosys.onboard.cell@gmail.com', offerText: '' }, 2);
+  sighting('VC-DEMO-0103', 'Emirates', { recruiterEmail: 'hr@gulfstarmanpower.co', offerText: '' }, 1);
+  sighting('VC-DEMO-0104', 'Amazon', { recruiterPhone: '+91 93330 22110', offerText: '' }, 1);
 
   // Demo accounts and reports have already proven their email; Orbit Fintech's owner has not (to demo the OTP gate)
   run("UPDATE users SET email_verified=1 WHERE email != 'talent@orbitfin.example'");
-  run("UPDATE blacklist_reports SET reporter_verified=1, created_at=datetime('now','-4 days')");
+  run('UPDATE blacklist_reports SET reporter_verified=1');
+  run("UPDATE blacklist_reports SET created_at=datetime('now','-40 days') WHERE public_id IN ('BL-DEMO-0001','BL-DEMO-0002')");
+  run("UPDATE blacklist_reports SET created_at=datetime('now','-50 days') WHERE public_id='BL-DEMO-0003'");
+  run("UPDATE blacklist_reports SET created_at=datetime('now','-4 days') WHERE public_id='BL-DEMO-0004'");
   const log = (type, ref, action, from, to, note, ago) => run(`INSERT INTO moderation_log (subject_type,subject_ref,action,from_status,to_status,public_note,created_at)
     VALUES (?,?,?,?,?,?,datetime('now', ?))`, type, ref, action, from, to, note, ago);
   for (const n of ['Nimbus Labs Pvt Ltd', 'Saffron Retail Ltd', 'Kestrel Health LLP']) log('employer', n, 'verified', 'pending', 'verified', 'Registration reviewed; company email ownership proven by OTP', '-20 days');
   for (const id of ['BL-DEMO-0001', 'BL-DEMO-0002', 'BL-DEMO-0003', 'BL-DEMO-0004']) log('blacklist_report', id, 'submitted', null, 'pending', 'Evidence attached; reporter email verified', '-4 days');
   for (const id of ['BL-DEMO-0001', 'BL-DEMO-0002', 'BL-DEMO-0003']) log('blacklist_report', id, 'verified', 'pending', 'verified', 'Evidence reviewed; published', '-3 days');
+  for (const id of ['BL-RING-1101', 'BL-RING-1102', 'BL-RING-1103', 'BL-RING-2101', 'BL-RING-2102', 'BL-RING-3101', 'BL-RING-3102', 'BL-RING-3103']) log('blacklist_report', id, 'verified', 'pending', 'verified', 'Evidence reviewed; published', '-2 days');
 
   run("INSERT INTO grievances (ticket,category,name,email,description) VALUES ('GRV-DEMO-0001','Scam / Fake Job / Fraudulent Recruiter','Test User','user@demo.test','Recruiter on WhatsApp asking for registration fee in the name of a verified company.')");
   db.exec('COMMIT');
@@ -138,7 +177,8 @@ function seed() {
 
 if (require.main === module) {
   if (process.argv.includes('--reset')) {
-    for (const t of ['otps', 'moderation_log', 'share_access', 'salary_shares', 'offer_events', 'offers', 'evidence', 'disputes', 'blacklist_reports', 'checks', 'grievances', 'saved_jobs', 'applications', 'jobs', 'companies', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
+    db.exec('CREATE TABLE IF NOT EXISTS xray_cache (hash TEXT PRIMARY KEY, result TEXT NOT NULL, created_at TEXT)');
+    for (const t of ['xray_cache', 'otps', 'moderation_log', 'share_access', 'salary_shares', 'offer_events', 'offers', 'evidence', 'disputes', 'blacklist_reports', 'checks', 'grievances', 'saved_jobs', 'applications', 'jobs', 'companies', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
     db.exec("DELETE FROM sqlite_sequence");
     for (const f of fs.readdirSync(path.join(DATA_DIR, 'uploads'))) fs.unlinkSync(path.join(DATA_DIR, 'uploads', f));
   }

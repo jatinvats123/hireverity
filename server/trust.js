@@ -7,6 +7,7 @@ const U = require('./util');
 const { analyze, blacklistMatches, FREE_MAIL } = require('./scamEngine');
 const { compareWithRegistry } = require('./tamper');
 const OTP = require('./otp');
+const RINGS = require('./rings');
 const modlog = (type, ref, action, from, to, note = '') => run('INSERT INTO moderation_log (subject_type,subject_ref,action,from_status,to_status,public_note) VALUES (?,?,?,?,?,?)', type, ref, action, from || null, to || null, String(note || '').slice(0, 300));
 
 const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain'];
@@ -310,6 +311,7 @@ module.exports = function trust(app, { need, needVerified, bad, str, limit, comp
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, public_id, req.user?.id || null, input.company, input.candidateName, input.candidateEmail,
       JSON.stringify(stored), input.fileHash, f?.name || null, result.fingerprint ? JSON.stringify(result.fingerprint) : null,
       result.verdict, result.score, JSON.stringify(result.signals));
+      if (result.verdict === 'high') RINGS.scheduleRebuild();
       res.json({ id: public_id, verdict: result.verdict, score: result.score, signals: result.signals, file_hash: input.fileHash, live: result.live,
         duplicates: { exact_file: result.duplicates.exactFile.length, similar: result.duplicates.similarChecks.length, scam_templates: result.duplicates.scamTemplates.length } });
     } catch (e) { next(e); }
@@ -452,6 +454,7 @@ module.exports = function trust(app, { need, needVerified, bad, str, limit, comp
     run(`UPDATE blacklist_reports SET status=?, admin_note=?, verified_at=CASE WHEN ?='verified' THEN datetime('now') ELSE verified_at END WHERE id=?`,
       status, str(req.body?.note, 1000), status, r.id);
     const evCount = get('SELECT COUNT(*) n FROM evidence WHERE report_id=?', r.id).n;
+    RINGS.scheduleRebuild();
     modlog('blacklist_report', r.public_id, status, r.status, status,
       status === 'verified' ? `Evidence reviewed (${evCount} file(s)); published` : (str(req.body?.note, 300) || `Report ${status}`));
     res.json({ ok: true });
@@ -487,6 +490,7 @@ module.exports = function trust(app, { need, needVerified, bad, str, limit, comp
     run('UPDATE disputes SET status=?, admin_note=? WHERE id=?', upheld ? 'upheld' : 'rejected', str(req.body?.note, 1000), d.id);
     run('UPDATE blacklist_reports SET status=? WHERE id=?', upheld ? 'removed' : 'verified', d.report_id);
     const rep = get('SELECT public_id FROM blacklist_reports WHERE id=?', d.report_id);
+    RINGS.scheduleRebuild();
     modlog('dispute', rep.public_id, upheld ? 'dispute_upheld' : 'dispute_rejected', 'disputed', upheld ? 'removed' : 'verified',
       upheld ? 'Dispute upheld; listing removed' : 'Dispute rejected after review; listing kept');
     res.json({ ok: true });
