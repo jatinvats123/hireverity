@@ -11,12 +11,13 @@ const U = require('./util');
 
 let neo4j = null;
 let driver = null;
-const neoConfigured = () => !!(process.env.NEO4J_URI && process.env.NEO4J_USER && process.env.NEO4J_PASSWORD);
+const neoUser = () => process.env.NEO4J_USER || process.env.NEO4J_USERNAME; // Aura's credential file uses NEO4J_USERNAME
+const neoConfigured = () => !!(process.env.NEO4J_URI && neoUser() && process.env.NEO4J_PASSWORD);
 function getDriver() {
   if (!neoConfigured()) return null;
   if (!driver) {
     neo4j = require('neo4j-driver');
-    driver = neo4j.driver(process.env.NEO4J_URI, neo4j.auth.basic(process.env.NEO4J_USER, process.env.NEO4J_PASSWORD), { connectionTimeout: 8000 });
+    driver = neo4j.driver(process.env.NEO4J_URI, neo4j.auth.basic(neoUser(), process.env.NEO4J_PASSWORD), { connectionTimeout: 8000 });
   }
   return driver;
 }

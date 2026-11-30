@@ -85,7 +85,7 @@ Verified scam reports and high-risk offer checks become graph nodes. Phone numbe
 | Env var | Purpose |
 |---|---|
 | `ANTHROPIC_API_KEY` | Turns on the Claude vision layer of Offer X-Ray (`XRAY_MODEL` overrides the model, default `claude-opus-5-5`). Each X-Ray of a new document is a billed API call. |
-| `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` (+ optional `NEO4J_DATABASE`) | Use Neo4j (e.g. a free AuraDB instance, `neo4j+s://xxxx.databases.neo4j.io`) for the ring graph. Nodes are written under the `:HV` label. |
+| `NEO4J_URI`, `NEO4J_USERNAME` (or `NEO4J_USER`), `NEO4J_PASSWORD`, `NEO4J_DATABASE` — exactly the keys in the credentials file Aura lets you download | Use Neo4j (e.g. a free AuraDB instance, `neo4j+s://xxxx.databases.neo4j.io`) for the ring graph. Nodes are written under the `:HV` label. |
 
 Local Neo4j for development: `docker run -d -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/<choose-a-password> neo4j:5`, then set `NEO4J_URI=bolt://localhost:7687`.
 
