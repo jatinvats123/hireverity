@@ -14,8 +14,18 @@ npm run seed         # wipe and re-seed demo data
 
 Environment variables:
 - `PORT` (default 3000), `DATA_DIR` (default `./data`), `OFFLINE=1` to skip the live DNS (MX) and RDAP (domain-age) lookups.
-- `RESEND_API_KEY` (+ optional `MAIL_FROM`) — emails OTP codes through [Resend](https://resend.com). **Without it the app runs in demo OTP mode**: codes are shown on screen (clearly labelled) so the demo works. Anyone can then "prove" any email, so set a mail key, or `DEMO_OTP=0`, before real use.
+- `RESEND_API_KEY` and `MAIL_FROM` enable verification, reset, and report OTP emails.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` enable Google sign-in.
 - `ADMIN_PASSWORD` — admin login on a hosted deploy (if unset on Render, a random one is printed in the logs).
+
+### Google sign-in and email delivery
+
+For local development, copy `server/auth.env.example` to `.env` and set the values before running `npm start`. For Render, set the same variables under the service's Environment settings.
+
+- Create a **Web application** OAuth client in Google Cloud. Add the exact callback URL as an authorized redirect URI. Use `http://localhost:3000/api/auth/google/callback` locally and `https://YOUR-APP-HOST/api/auth/google/callback` on Render. If the OAuth app is in testing, add the Google accounts that will test sign-in. [Google setup](https://developers.google.com/identity/openid-connect/openid-connect)
+- Set `RESEND_API_KEY` and `MAIL_FROM` to a sender on a domain you verified in Resend, such as `HireVerity <auth@your-domain.example>`. Register with a test email and confirm the code arrives. [Resend sender domains](https://resend.com/docs/dashboard/domains/introduction)
+- Candidate Google signup records the signup consent. Existing candidates and employers sign in with their password, then connect a Google account with the same email in the dashboard. Employer signup still collects company details.
+- Local development with both Resend settings empty shows OTPs on screen by default. Set `DEMO_OTP=0` locally to disable demo mode. Production and Render require real mail settings for OTP delivery.
 
 ### Demo accounts (local test data, see `server/seed.js`)
 

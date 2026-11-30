@@ -5,6 +5,7 @@ const { all, get, run } = require('./db');
 const U = require('./util');
 const { atsScore } = require('./ats');
 const OTP = require('./otp');
+const GOOGLE = require('./google-auth');
 const XRAY = require('./xray');
 const RINGS = require('./rings');
 
@@ -40,10 +41,12 @@ app.use('/api', (req, res, next) => {
 
 // ---------- auth ----------
 function parseCookies(req) {
-  const out = {};
+  const out = Object.create(null);
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); }
+    catch { /* A malformed cookie does not affect the other cookies. */ }
   }
   return out;
 }
@@ -70,12 +73,12 @@ const publicUser = (u) => u && ({
   id: u.id, role: u.role, name: u.name, email: u.email, phone: u.phone, location: u.location, headline: u.headline,
   skills: u.skills, experience_years: u.experience_years, notice_period: u.notice_period, resume_text: u.resume_text,
   salary_expectation: u.salary_expectation, salary_visibility: u.salary_visibility, job_alerts: !!u.job_alerts,
-  email_verified: !!u.email_verified,
+  email_verified: !!u.email_verified, google_connected: !!u.google_sub,
 });
 function startSession(req, res, userId) {
   const t = U.token(32);
   run('INSERT INTO sessions (token, user_id) VALUES (?,?)', t, userId);
-  res.setHeader('Set-Cookie', `hv_sid=${t}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 14}${req.secure ? '; Secure' : ''}`);
+  res.cookie('hv_sid', t, { httpOnly: true, path: '/', sameSite: 'lax', maxAge: 14 * 86400e3, secure: req.secure });
 }
 
 // simple in-memory rate limiter
@@ -93,6 +96,8 @@ const str = (v, max = 5000) => (v === undefined || v === null ? '' : String(v).t
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+GOOGLE.googleAuth(app, { parseCookies, startSession, bad, limit, wrap, emailOk });
 
 app.post('/api/auth/register', limit('reg', 20, 3600e3), wrap(async (req, res) => {
   const b = req.body || {};
@@ -131,9 +136,17 @@ app.post('/api/auth/email/verify', need(), limit('otpv', 30, 3600e3), (req, res)
 app.post('/api/auth/reset/request', limit('reset', 10, 3600e3), wrap(async (req, res) => {
   const email = U.normEmail(req.body?.email);
   const u = get('SELECT id FROM users WHERE email=?', email);
-  // Same answer whether or not the account exists (no account enumeration) — except demo mode shows the code.
-  const r = u ? await OTP.issue(email, 'reset_password') : {};
-  res.json({ ok: true, message: 'If an account exists for this email, a reset code has been sent.', ...(r.demo_code ? { demo_code: r.demo_code, demo: true } : {}) });
+  if (!emailOk(email)) return bad(res, 'Enter a valid email.');
+  if (!OTP.mailerConfigured() && !OTP.demoMode()) return bad(res, 'Email delivery is unavailable. Try again later.', 503);
+  // Keep the public reply the same across addresses, even if a provider rejects delivery.
+  let otp;
+  if (u) {
+    try { otp = await OTP.issue(email, 'reset_password'); }
+    catch (error) {
+      if (error.code !== 'EMAIL_DELIVERY_UNAVAILABLE' && error.status !== 429) throw error;
+    }
+  }
+  res.json({ ok: true, message: 'If an account exists for this email, check your inbox for a reset code.', ...(otp?.demo_code ? { demo_code: otp.demo_code, demo: true } : {}) });
 }));
 app.post('/api/auth/reset', limit('resetv', 20, 3600e3), (req, res) => {
   const email = U.normEmail(req.body?.email);
@@ -352,7 +365,7 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
-app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured(), xray_ai: XRAY.aiEnabled(), xray_provider: XRAY.provider(), neo4j: RINGS.neoConfigured() }));
+app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured(), google_auth: GOOGLE.configured(), xray_ai: XRAY.aiEnabled(), xray_provider: XRAY.provider(), neo4j: RINGS.neoConfigured() }));
 
 // ---------- Offer X-Ray ----------
 app.post('/api/xray', limit('xray', 20, 3600e3), wrap(async (req, res) => {
@@ -390,7 +403,7 @@ app.use((req, res) => res.status(404).sendFile(path.join(__dirname, '..', 'publi
 app.use((err, req, res, _next) => {
   console.error(err);
   const status = err.status || 500;
-  res.status(status).json({ error: err.type === 'entity.too.large' ? 'File too large (max 10 MB).' : status < 500 ? err.message : 'Server error' });
+  res.status(status).json({ error: err.type === 'entity.too.large' ? 'File too large (max 10 MB).' : (status < 500 || err.code === 'EMAIL_DELIVERY_UNAVAILABLE') ? err.message : 'Server error' });
 });
 
 if (require.main === module) {

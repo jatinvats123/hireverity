@@ -10,12 +10,17 @@
   <div class="card" id="loginCard">
     <h2>Welcome back</h2>
     <p class="muted">Candidates, employers and admins all log in here.</p>
+    <div class="alert bad" id="googleFeedback" role="status" hidden></div>
     <form id="f">
       <div class="field"><label for="email">Email</label><input id="email" type="email" required autocomplete="email"></div>
       <div class="field"><label for="password">Password</label><input id="password" type="password" required autocomplete="current-password"></div>
       <button class="btn" style="width:100%">Log in</button>
     </form>
-    <p class="hint" style="margin-top:14px"><a href="#" id="forgot">Forgot password?</a> · New here? <a href="/register">Create a free account</a>.</p>
+    <div id="googleLogin" hidden>
+      <hr class="hr">
+      <button class="btn ghost" id="googleContinue" type="button" style="width:100%">Continue with Google</button>
+    </div>
+    <p class="hint" style="margin-top:14px"><a href="#" id="forgot">Forgot password?</a> · New here? <a href="/register" id="signupLink">Create a free account</a>.</p>
   </div>
 
   <div class="card" id="resetCard" hidden>
@@ -35,15 +40,20 @@
   </div>
 </div>
 <script src="/js/common.js"></script>
+<script src="/js/google-auth.js"></script>
 <script>
 const { $, api, toast } = HV;
 HV.shell('');
+const next = HVGoogle.nextPath(HV.qs('next'));
+$('#signupLink').href = HVGoogle.authPage('/register');
+HVGoogle.notice($('#googleFeedback'), 'login');
+HVGoogle.enabled().then((enabled) => { $('#googleLogin').hidden = !enabled; });
+$('#googleContinue').onclick = (e) => HVGoogle.start(e.currentTarget, { intent: 'login', next });
 $('#f').onsubmit = async (e) => {
   e.preventDefault();
   try {
     const r = await api('/api/auth/login', { body: { email: $('#email').value, password: $('#password').value } });
-    const next = HV.qs('next');
-    location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : (r.role === 'admin' ? '/admin' : '/dashboard');
+    location.href = next || (r.role === 'admin' ? '/admin' : '/dashboard');
   } catch (err) { toast(err.message, true); }
 };
 const showReset = (on) => { $('#loginCard').hidden = on; $('#resetCard').hidden = !on; };

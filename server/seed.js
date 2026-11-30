@@ -178,7 +178,7 @@ function seed() {
 if (require.main === module) {
   if (process.argv.includes('--reset')) {
     db.exec('CREATE TABLE IF NOT EXISTS xray_cache (hash TEXT PRIMARY KEY, result TEXT NOT NULL, created_at TEXT)');
-    for (const t of ['xray_cache', 'otps', 'moderation_log', 'share_access', 'salary_shares', 'offer_events', 'offers', 'evidence', 'disputes', 'blacklist_reports', 'checks', 'grievances', 'saved_jobs', 'applications', 'jobs', 'companies', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
+    for (const t of ['xray_cache', 'otps', 'moderation_log', 'share_access', 'salary_shares', 'offer_events', 'offers', 'evidence', 'disputes', 'blacklist_reports', 'checks', 'grievances', 'saved_jobs', 'applications', 'jobs', 'companies', 'sessions', 'google_auth_attempts', 'users']) db.exec(`DELETE FROM ${t}`);
     db.exec("DELETE FROM sqlite_sequence");
     for (const f of fs.readdirSync(path.join(DATA_DIR, 'uploads'))) fs.unlinkSync(path.join(DATA_DIR, 'uploads', f));
   }

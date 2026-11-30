@@ -34,6 +34,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS google_auth_attempts (
+  state_hash TEXT PRIMARY KEY,
+  browser_hash TEXT NOT NULL,
+  intent TEXT NOT NULL CHECK (intent IN ('login','signup','link')),
+  next_path TEXT NOT NULL,
+  job_alerts INTEGER NOT NULL DEFAULT 0,
+  user_id INTEGER,
+  session_hash TEXT,
+  nonce TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS companies (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_user_id INTEGER REFERENCES users(id),
@@ -252,6 +264,8 @@ function addColumn(table, column, def) {
   if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
 }
 addColumn('users', 'email_verified', 'INTEGER DEFAULT 0');
+addColumn('users', 'google_sub', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL');
 addColumn('blacklist_reports', 'reporter_verified', 'INTEGER DEFAULT 0');
 
 // Small helpers so route code stays readable

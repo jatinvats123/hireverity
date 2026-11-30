@@ -98,11 +98,12 @@ const HV = (() => {
   };
   const SEV = { critical: ['Critical', 'bad'], high: ['High', 'bad'], medium: ['Medium', 'warn'], low: ['Low', 'warn'], info: ['Info', 'info'], positive: ['Good sign', 'ok'] };
 
-  // After an OTP request: explain where the code went. In demo mode (no mail provider configured)
-  // the server returns the code so the demo works; that banner says so plainly.
   function otpNotice(r, email) {
-    if (r?.demo_code) return `<div class="alert warn" style="margin-top:8px">📧 <b>Demo mode</b> — no email service is configured, so the code is shown here: <b class="mono" style="font-size:16px">${esc(r.demo_code)}</b>. In production it is only emailed to ${esc(email || 'you')}.</div>`;
-    return `<div class="alert info" style="margin-top:8px">📧 We emailed a 6-digit code to <b>${esc(email || 'you')}</b>. It expires in 10 minutes.</div>`;
+    if (r?.error) return `<div class="alert bad" role="status" style="margin-top:8px">${esc(r.error)}</div>`;
+    if (r?.already) return '<div class="alert ok" role="status" style="margin-top:8px">Email address already verified.</div>';
+    if (r?.demo_code) return `<div class="alert warn" role="status" style="margin-top:8px"><b>Demo mode.</b> Your verification code is <b class="mono">${esc(r.demo_code)}</b>.</div>`;
+    if (r?.sent === true) return `<div class="alert info" role="status" style="margin-top:8px">We sent a 6-digit code to <b>${esc(email || 'you')}</b>. It expires in 10 minutes.</div>`;
+    return '<div class="alert warn" role="status" style="margin-top:8px">Email delivery could not be confirmed. Try requesting a new code.</div>';
   }
 
   function renderSignals(signals) {

@@ -10,6 +10,7 @@
   <div class="card">
     <h2>Create your free account</h2>
     <div class="tabs"><button class="tab active" data-role="candidate">I'm looking for a job</button><button class="tab" data-role="employer">I'm hiring</button></div>
+    <div class="alert bad" id="googleFeedback" role="status" hidden></div>
     <form id="f">
       <div class="grid-2">
         <div class="field"><label for="name">Full name <span class="req">*</span></label><input id="name" required></div>
@@ -39,15 +40,26 @@
       <label class="check" style="margin-top:8px" id="alertsRow"><input type="checkbox" id="jobAlerts"> Send me weekly job alerts (one-click unsubscribe).</label>
       <button class="btn lg" style="width:100%;margin-top:16px">Create account</button>
     </form>
-    <p class="hint" style="margin-top:12px">Already have an account? <a href="/login">Log in</a></p>
+    <div id="googleSignup" hidden>
+      <hr class="hr">
+      <button class="btn ghost" id="googleContinue" type="button" style="width:100%">Continue with Google</button>
+      <p class="hint">Accept the terms above to create a candidate account with Google.</p>
+    </div>
+    <p class="hint" style="margin-top:12px">Already have an account? <a href="/login" id="loginLink">Log in</a></p>
   </div>
 </div>
 <script src="/js/common.js"></script>
+<script src="/js/google-auth.js"></script>
 <script>
 HV.shell('');
+const next = HVGoogle.nextPath(HV.qs('next'));
+HV.$('#loginLink').href = HVGoogle.authPage('/login');
+HVGoogle.notice(HV.$('#googleFeedback'), 'signup');
+let googleEnabled = false;
 let role = HV.qs('role') === 'employer' ? 'employer' : 'candidate';
 function setRole(r) {
   role = r;
+  HV.$('#googleSignup').hidden = !googleEnabled || r !== 'candidate';
   HV.$$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.role === r));
   HV.$('#employerFields').hidden = r !== 'employer';
   HV.$('#companyName').required = r === 'employer';
@@ -57,6 +69,16 @@ function setRole(r) {
 }
 HV.$$('.tab').forEach((t) => t.onclick = () => setRole(t.dataset.role));
 setRole(role);
+HVGoogle.enabled().then((enabled) => {
+  googleEnabled = enabled;
+  HV.$('#googleSignup').hidden = !enabled || role !== 'candidate';
+});
+HV.$('#googleContinue').onclick = (e) => {
+  if (!googleEnabled || role !== 'candidate') return;
+  const consent = HV.$('#consent');
+  if (!consent.checked) { consent.reportValidity(); return; }
+  HVGoogle.start(e.currentTarget, { intent: 'signup', consent: true, jobAlerts: HV.$('#jobAlerts').checked, next });
+};
 HV.$('#f').onsubmit = async (e) => {
   e.preventDefault();
   const v = (id) => HV.$('#' + id).value;

@@ -314,5 +314,32 @@
 
   if (user.role === 'employer') $('#headActions').innerHTML = '<a class="btn ghost" href="/verify">Verify a letter</a>';
   else $('#headActions').innerHTML = '<a class="btn ghost" href="/check">Check an offer</a>';
+  HVGoogle.notice($('#googleFeedback'), 'link');
+  HVGoogle.enabled().then((enabled) => {
+    if (!enabled) return;
+    if (user.google_connected) {
+      $('#headActions').insertAdjacentHTML('beforeend', '<span class="badge ok">Google connected</span>');
+      return;
+    }
+    $('#headActions').insertAdjacentHTML('beforeend', '<button class="btn ghost" id="googleConnect" type="button">Connect Google</button>');
+    $('#googleConnect').onclick = () => {
+      modal('Connect Google', `<form id="googleConnectForm">
+        <p class="muted">Confirm your HireVerity password, then choose the Google account that uses the same email address.</p>
+        <input name="username" autocomplete="username" value="${esc(user.email)}" hidden>
+        <div class="field"><label for="googleConnectPassword">Current password</label>
+          <input name="password" id="googleConnectPassword" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn" type="submit">Continue with Google</button>
+      </form>`);
+      $('#googleConnectPassword').focus();
+      $('#googleConnectForm').onsubmit = (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const password = form.elements.password.value;
+        form.elements.password.value = '';
+        HVGoogle.start(form.querySelector('button'), { intent: 'link', password, next: '/dashboard' + location.hash });
+      };
+    };
+  });
   renderTabs(); show();
 })();
