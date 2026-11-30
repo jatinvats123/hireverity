@@ -88,7 +88,7 @@
   await HV.shell('xray');
   const cfg = await api('/api/config');
   $('#aiBadge').className = `badge ${cfg.xray_ai ? 'ok' : 'warn'}`;
-  $('#aiBadge').textContent = cfg.xray_ai ? '🤖 AI vision: on (Claude)' : '🤖 AI vision: off — rule engine only';
+  $('#aiBadge').textContent = cfg.xray_ai ? `🤖 AI vision: on (${cfg.xray_provider === 'gemini' ? 'Gemini' : 'Claude'})` : '🤖 AI vision: off — rule engine only';
 
   let lang = 'en';
   let pages = []; // [{canvas, items:[{str,x,y,w,h}]}]
@@ -237,7 +237,7 @@
       <p style="margin:6px 0 0">${r.counts.rules} rule finding(s)${r.counts.ai ? ` + ${r.counts.ai} AI vision finding(s)` : ''} · ${r.findings.filter((f) => f.box).length} highlighted on the page</p></div>`;
     $('#aiSummary').innerHTML = r.ai?.summary_en ? `<div class="alert info">🤖 ${esc(lang === 'hi' ? r.ai.summary_hi : r.ai.summary_en)}</div>`
       : r.ai?.error ? `<div class="alert warn">AI vision unavailable: ${esc(r.ai.error)} Rule findings are shown.</div>`
-        : !cfg.xray_ai ? '<div class="alert warn">AI vision is off on this server (no Claude API key). Showing rule-engine findings; visual checks of logos, stamps and signatures need the AI layer.</div>' : '';
+        : !cfg.xray_ai ? '<div class="alert warn">AI vision is off on this server (no Gemini or Claude API key). Showing rule-engine findings; visual checks of logos, stamps and signatures need the AI layer.</div>' : '';
     let n = 0;
     const SRC = { rules: ['Rule engine', 'var(--brand)'], ai: ['AI vision', 'var(--accent)'] };
     $('#findings').innerHTML = r.findings.map((f, i) => {
@@ -273,7 +273,7 @@
     const pasted = $('#paste').value.trim();
     if (!pages.length && pasted.length < 40) return toast('Upload a letter, pick a sample, or paste the text.', true);
     $('#inputCard').hidden = true; $('#result').hidden = false;
-    $('#verdict').innerHTML = '<div class="verdict insufficient"><h2>🩻 Scanning the letter…</h2><p style="margin:6px 0 0">Validating registration numbers, reading every line, checking the registry, blacklist and fraud rings' + (cfg.xray_ai ? ', and asking Claude to inspect logos, stamps and signatures (can take up to a minute)' : '') + '.</p></div>';
+    $('#verdict').innerHTML = '<div class="verdict insufficient"><h2>🩻 Scanning the letter…</h2><p style="margin:6px 0 0">Validating registration numbers, reading every line, checking the registry, blacklist and fraud rings' + (cfg.xray_ai ? ', and asking ' + (cfg.xray_provider === 'gemini' ? 'Gemini' : 'Claude') + ' to inspect logos, stamps and signatures (can take up to a minute)' : '') + '.</p></div>';
     $('#findings').innerHTML = ''; $('#aiSummary').innerHTML = '';
     showPages(true);
     const text = [pages.map((p) => p.items.map((i) => i.str).join('\n')).join('\n\n'), pasted].filter(Boolean).join('\n\n');

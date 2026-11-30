@@ -352,7 +352,7 @@ app.get('/api/stats', (req, res) => {
   });
 });
 
-app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured(), xray_ai: XRAY.aiEnabled(), neo4j: RINGS.neoConfigured() }));
+app.get('/api/config', (req, res) => res.json({ demo_otp: OTP.demoMode(), mailer: OTP.mailerConfigured(), xray_ai: XRAY.aiEnabled(), xray_provider: XRAY.provider(), neo4j: RINGS.neoConfigured() }));
 
 // ---------- Offer X-Ray ----------
 app.post('/api/xray', limit('xray', 20, 3600e3), wrap(async (req, res) => {
