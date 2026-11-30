@@ -9,7 +9,7 @@
   .radar { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
   @media (max-width: 980px) { .radar { grid-template-columns: 1fr; } }
   #cy { height: 640px; border-radius: var(--radius); border: 1px solid var(--line); background:
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%), var(--surface); }
+    var(--surface); }
   @media (max-width: 600px) { #cy { height: 460px; } }
   .ring { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--surface); cursor: pointer; transition: border-color .2s, transform .2s; }
   .ring + .ring { margin-top: 10px; }
@@ -92,7 +92,7 @@
     <div class="row" style="gap:16px;margin:8px 0"><div><div class="big">₹${r.amount_lost.toLocaleString('en-IN')}</div><div class="hint">reported lost</div></div>
       <div><div class="big">${r.reports}<span style="font-size:14px;color:var(--muted)"> +${r.sightings}</span></div><div class="hint">victims (+unreported)</div></div>
       <div><div class="big">${r.active_days}d</div><div class="hint">active</div></div></div>
-    <div class="chips">${r.brands.slice(0, 5).map((b) => `<span class="badge">🎭 ${esc(b)}</span>`).join('')}</div>
+    <div class="chips">${r.brands.slice(0, 5).map((b) => `<span class="badge">${esc(b)}</span>`).join('')}</div>
     <div class="hint" style="margin-top:6px">${r.phones} phone · ${r.upis} UPI · ${r.emails} email · ${r.domains} domain · ${r.templates} template</div></div>`).join('') || '<div class="card empty">No rings yet.</div>';
 
   const COLORS = { Report: '#e03131', Sighting: '#f08c00', Phone: '#4263eb', Upi: '#9c36b5', Email: '#0c8599', Domain: '#2f9e44', Template: '#e8b500', Brand: '#868e96' };

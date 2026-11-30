@@ -16,13 +16,13 @@
   .hl.critical, .hl.high { border-color: #e03131; background: rgba(224, 49, 49, .13); }
   .hl.medium, .hl.low { border-color: #f08c00; background: rgba(240, 140, 0, .14); }
   .hl.positive { border-color: #2f9e44; background: rgba(47, 158, 68, .12); }
-  .hl.active { box-shadow: 0 0 0 4px rgba(59, 63, 216, .45); z-index: 3; }
+  .hl.active { box-shadow: 0 0 0 4px rgba(31, 78, 140, .45); z-index: 3; }
   .hl .num { position: absolute; top: -12px; left: -12px; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 700 12px/22px var(--font); text-align: center; }
   .hl.critical .num, .hl.high .num { background: #e03131; }
   .hl.medium .num, .hl.low .num { background: #f08c00; }
   .hl.positive .num { background: #2f9e44; }
   .hl.approx { border-style: dashed; }
-  .scanline { position: absolute; left: 0; right: 0; height: 70px; background: linear-gradient(180deg, transparent, rgba(59, 63, 216, .28), transparent); top: -70px; animation: scan 1.6s linear infinite; pointer-events: none; }
+  .scanline { position: absolute; left: 0; right: 0; height: 70px; background: linear-gradient(180deg, transparent, rgba(31, 78, 140, .22), transparent); top: -70px; animation: scan 1.6s linear infinite; pointer-events: none; }
   @keyframes scan { to { top: 100%; } }
   .finding { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: border-color .2s, transform .2s; }
   .finding + .finding { margin-top: 8px; }
@@ -88,7 +88,7 @@
   await HV.shell('xray');
   const cfg = await api('/api/config');
   $('#aiBadge').className = `badge ${cfg.xray_ai ? 'ok' : 'warn'}`;
-  $('#aiBadge').textContent = cfg.xray_ai ? `🤖 AI vision: on (${cfg.xray_provider === 'gemini' ? 'Gemini' : 'Claude'})` : '🤖 AI vision: off — rule engine only';
+  $('#aiBadge').textContent = cfg.xray_ai ? `🤖 AI vision: on (${cfg.xray_provider === 'gemini' ? 'Gemini' : 'Claude'})` : 'AI vision: off — rule engine only';
 
   let lang = 'en';
   let pages = []; // [{canvas, items:[{str,x,y,w,h}]}]
