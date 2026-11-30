@@ -175,16 +175,5 @@ These are public demo accounts on demo data, which resets on every deploy.
 
 ---
 
-## ⚠️ Honest limitations & roadmap
-**Current limits:** employer verification is a manual review (no live MCA/GST API). The free AI tier can be slow at peak times, and the rule engine always answers. The demo database is reset on deploy. The registry can only vouch for letters issued through HireVerity.
-
-**Roadmap to production:**
-1. 📱 **WhatsApp bot:** forward a suspicious offer and get a verdict in Hindi in seconds, where scams actually happen.
-2. 🔐 **Offline-verifiable letters:** Ed25519-signed QR payloads plus a public Merkle transparency log, so no one (including HireVerity) can silently alter a record.
-3. 🛡️ **Brand Shield:** alert companies when their name is impersonated (B2B plan).
-4. 📄 **One-click cybercrime complaint + bank freeze letter** from a victim's report.
-5. Persistent Postgres, automated CI, malware scanning of uploads, live MCA/GST verification.
-
----
 
 *Built solo for PromptWars x Codex Monarch 2026 with Claude Code and OpenAI Codex. Candidates should never pay to get a job.*
