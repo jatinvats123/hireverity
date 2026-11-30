@@ -150,16 +150,10 @@ code, .mono {
 }
 .logo:hover { color: var(--text); text-decoration: none; }
 .logo-mark {
-  display: grid;
+  display: block;
   width: 32px;
   height: 32px;
-  place-items: center;
-  border: 1px solid #3b4035;
-  border-radius: 9px;
-  background: linear-gradient(155deg, #41483b, #21251f);
-  color: #e3faab;
-  font-size: 17px;
-  line-height: 1;
+  flex: none;
 }
 .nav-links {
   display: none;

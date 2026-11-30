@@ -116,6 +116,7 @@ const HV = (() => {
 
   async function shell(active) {
     const { user } = await me();
+    const logo = '<a class="logo" href="/"><img class="logo-mark" src="/hireverity-logo.png" width="32" height="32" alt="">HireVerity</a>';
     const links = [
       ['jobs', '/jobs', 'Find jobs'], ['check', '/check', 'Scam Checker'], ['verify', '/verify', 'Verify Offer'],
       ['blacklist', '/blacklist', 'Fraud Blacklist'], ['salary', '/salary', 'Salary'], ['xray', '/xray', 'Offer X-Ray'], ['rings', '/rings', 'Ring Radar'], ['employers', '/employers', 'For Employers'],
@@ -127,7 +128,7 @@ const HV = (() => {
     const header = document.createElement('header');
     header.className = 'site-header';
     header.innerHTML = `<div class="container nav">
-      <a class="logo" href="/"><span class="logo-mark">✓</span>HireVerity</a>
+      ${logo}
       <nav class="nav-links" id="navLinks">${links.map(([k, h, t]) => `<a href="${h}" class="${k === active ? 'active' : ''}">${t}</a>`).join('')}
         ${user ? `<a href="${user.role === 'admin' ? '/admin' : '/dashboard'}">${user.role === 'admin' ? 'Admin' : 'My dashboard'}</a>` : ''}</nav>
       <div class="nav-right">${right}</div>
@@ -139,7 +140,7 @@ const HV = (() => {
     const footer = document.createElement('footer');
     footer.className = 'site-footer';
     footer.innerHTML = `<div class="container"><div class="cols">
-      <div><a class="logo" href="/"><span class="logo-mark">✓</span>HireVerity</a>
+      <div>${logo}
         <p class="muted" style="margin-top:10px">Trusted hiring for India and beyond. Candidates never pay to apply, get hired or receive an offer.</p></div>
       <div><h4>Candidates</h4><ul><li><a href="/jobs">Find jobs</a></li><li><a href="/ats">ATS resume check</a></li><li><a href="/salary">Salary insights</a></li><li><a href="/ats">ATS resume check</a></li><li><a href="/register">Create profile</a></li></ul></div>
       <div><h4>Trust</h4><ul><li><a href="/check">Offer scam checker</a></li><li><a href="/verify">Verify offer letter</a></li><li><a href="/blacklist">Fraud blacklist</a></li><li><a href="/transparency">Transparency report</a></li><li><a href="/trust">Trust center &amp; grievance</a></li></ul></div>
